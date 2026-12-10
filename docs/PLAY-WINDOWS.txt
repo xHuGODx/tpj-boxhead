@@ -11,6 +11,15 @@ Map selection: A/D selects map; W/S selects your purchased weapon.
 Augments: WASD + SPACE, 1/2/3, or click. Release SPACE after shooting
 before confirming an augment.
 
+TCP CO-OP
+Use the same game build on both machines. The first player opens Host Co-op,
+confirms the TCP port (47632 by default) and shares the host IPv4 address.
+The second opens Join Co-op, enters the address or IP:port and presses ENTER.
+W/S selects each player's weapon. The guest presses ENTER to ready up, then
+the host presses ENTER to start. Both play with WASD and SPACE.
+For different networks, use a shared VPN address or forward the TCP port
+to the host. Allow incoming connections on the selected port if needed.
+
 The pistol is free. Unlock more weapons and permanent upgrades in the shop.
 Choose ONE weapon before each run. You keep it for the whole run.
 

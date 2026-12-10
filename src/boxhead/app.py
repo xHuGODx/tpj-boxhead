@@ -16,6 +16,7 @@ from boxhead.shop import profile_modifiers, purchase, owned_weapons, refund_lega
 from boxhead.states.augment_select import AugmentSelectState
 from boxhead.states.game_over import GameOverState
 from boxhead.states.menu import MenuState
+from boxhead.states.network_coop import NetworkCoopState
 from boxhead.states.map_select import MapSelectState
 from boxhead.world.map import MAPS
 from boxhead.states.paused import PausedState
@@ -56,8 +57,6 @@ class App:
         self._profile_notice = loaded.detail if loaded.status in _WARN_STATUSES else None
         self._selected_map = "arena"
         self._selected_weapon = "Pistol"
-        self._partner_weapon = "Pistol"
-        self._coop = False
         self._pending_results: dict[str, RunResult] = {}
         self._active_world: World | None = None  # partida em curso, ainda por creditar
 
@@ -119,7 +118,8 @@ class App:
             self._to_map_select,
             self.stop,
             on_shop=self._to_shop,
-            on_coop=lambda: self._to_map_select(coop=True),
+            on_host=lambda: self._to_network_coop(host=True),
+            on_join=lambda: self._to_network_coop(host=False),
             on_encyclopedia=self._to_encyclopedia,
             on_dev_arena=self._to_dev_arena,
             balance=self.profile.balance,
@@ -158,25 +158,28 @@ class App:
             )
         )
 
-    def _to_map_select(self, *, coop: bool = False) -> None:
-        self._coop = coop
+    def _to_network_coop(self, *, host: bool) -> None:
+        assert self._machine is not None
+        self._machine.change(NetworkCoopState(
+            self._machine, self.profile, self._to_menu, self._save_network_result,
+            self.config.window_size, host=host, seed=self.config.seed,
+        ))
+
+    def _save_network_result(self, result: RunResult) -> None:
+        self._pending_results[result.run_id] = result
+        self._retry_rewards()
+
+    def _to_map_select(self) -> None:
         assert self._machine is not None
         self._machine.change(MapSelectState(
             self._select_map, self._to_menu, self._selected_map,
             owned_weapons(self.profile), self._selected_weapon, self._select_weapon,
-            partner_weapon=self._partner_weapon if coop else None,
-            on_partner_weapon=self._select_partner_weapon,
         ))
 
     def _select_weapon(self, weapon: str) -> None:
         if weapon not in owned_weapons(self.profile):
             raise ValueError("weapon not owned")
         self._selected_weapon = weapon
-
-    def _select_partner_weapon(self, weapon: str) -> None:
-        if weapon not in owned_weapons(self.profile):
-            raise ValueError("weapon not owned")
-        self._partner_weapon = weapon
 
     def _make_player(self, position, weapon_name: str) -> Player:
         return Player(
@@ -197,10 +200,6 @@ class App:
         self._events.clear_subscribers()
         assert self._machine is not None
         definition = MAPS[self._selected_map]
-        partner = None
-        if self._coop:
-            position = definition.player_start + pygame.Vector2(definition.partner_start_offset)
-            partner = self._make_player(position, self._partner_weapon)
         world = World(
             map=definition,
             viewport=self.config.window_size,
@@ -208,7 +207,6 @@ class App:
             rng=random.Random(self.config.seed),
             base_modifiers=profile_modifiers(self.profile),
             player=self._make_player(definition.player_start, self._selected_weapon),
-            partner=partner,
         )
         self._active_world = world
         playing = PlayingState(
@@ -274,7 +272,6 @@ class App:
                 on_menu=self._to_menu,
                 balance=self.profile.balance,
                 notice=self._profile_notice,
-                team_levels=tuple(r.progression.level for r in world.runners) if world.coop else (),
             )
         )
 

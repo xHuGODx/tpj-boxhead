@@ -12,7 +12,7 @@ design patterns applied to concrete problems.
 
 ## Current state
 
-Four bounded arenas and an infinite map are playable solo or in local co-op, with
+Four bounded arenas and an infinite map are playable solo or in TCP co-op, with
 three weapons, two enemy types, a boss, rounds, XP, augments and permanent upgrades.
 The menu, pause, map and augment selection, and game-over screens are connected.
 Run results are immutable and rewards are saved once per run. Sprites are bundled
@@ -73,31 +73,33 @@ Fullscreen can also be toggled in the main menu or enabled at startup with
 canvas keeps its aspect ratio and play area; some monitors may show black bars.
 Mouse coordinates are mapped back to the canvas for augment selection.
 
-## Local co-op and maps
+## TCP co-op and maps
 
-Choose **Local Co-op** in the main menu for two players sharing a keyboard and
-screen. Pick any map with A/D. P1 selects a weapon with W/S and P2 selects
-with Up/Down. Both use the weapons unlocked in the local profile.
+Run the same build on both computers. On the first computer, choose **Host Co-op**
+and confirm the TCP port (default **47632**). On the second, choose **Join Co-op**,
+enter the host's IPv4 address or `IP:port`, and press Enter. The host chooses the
+map with A/D, each player chooses a weapon with W/S, and the guest presses Enter to
+mark ready. The host then presses Enter to start.
 
-| Player | Move and aim | Fire |
-| --- | --- | --- |
-| P1 | WASD | Space |
-| P2 | Arrow keys | Right Ctrl |
+On the same network, use the address shown in the host lobby. On different
+networks, use the host's address on a shared VPN, or a reachable public IPv4
+address with TCP port forwarding to the host. A firewall must allow inbound
+connections to the selected TCP port. Both copies communicate directly with each
+other, so neither matchmaking nor a separate server process is needed.
 
-Both players share enemies, rounds and coins. The game credits the team result
-once to the local profile. Each player has their own health, weapon, ammunition,
-XP and augments. An ammo crate replenishes both players. Augment choices pause
-the team and show whose turn it is. Press **Tab** in the pause menu to switch
-between builds. Friendly projectiles pass through teammates, while exploding
-barrels can damage either player.
+Both players use WASD and Space on their own keyboard and have their own camera,
+loadout, health, ammunition, XP, augments and shop upgrades. The session pauses
+while either player chooses a card or has the pause menu open. A crate refills
+both weapons. Friendly projectiles pass through teammates, while exploding
+barrels can damage either player. A fallen player returns at the start of the
+next round with half health if their teammate survives.
 
-A fallen player returns at the start of the next round with half health if their
-teammate survives. Both players falling ends the run. Co-op adds 50% enemy health
-and 50% to the normal round budget, subject to the existing spawn caps.
+The team result is credited once to each player's own profile. Leaving or losing
+the connection ends the match and saves the last confirmed team reward. Play
+with people you trust, as the host controls the simulation and rewards.
 
 **Foundry** has loading lanes, crate barricades and explosive barrels.
 **Sunken Court** has an open center with columns, rubble and routes on every side.
-Both have distinct pixel tiles and map previews drawn from their playable layouts.
 Arena, Ruins and Endless Lands are also available in both modes.
 
 ## Dev Arena

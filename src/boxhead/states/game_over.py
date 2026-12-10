@@ -20,12 +20,10 @@ class GameOverState(State):
         on_menu: Callable[[], None],
         balance: int | None = None,
         notice: str | None = None,
-        team_levels: tuple[int, ...] = (),
     ) -> None:
         self._notice = notice
         self._balance = balance
         self._result = result
-        self._team_levels = team_levels
         self._on_retry = on_retry
         self._on_menu = on_menu
         self._cursor = 0
@@ -65,13 +63,10 @@ class GameOverState(State):
         title = self._title.render("GAME OVER", True, (235, 77, 76))
         surface.blit(title, title.get_rect(center=(w // 2, h // 2 - 110)))
         stats = self._result
-        level = f"Level: {stats.level}"
-        if self._team_levels:
-            level = "   ·   ".join(f"P{i+1} level {n}" for i, n in enumerate(self._team_levels))
         lines = [
             f"Map: {stats.map_name}",
             f"Round: {stats.round}",
-            level,
+            f"Level: {stats.level}",
             f"Kills: {stats.kills}",
             f"Time: {stats.elapsed:.1f}s",
             f"Coins: {stats.coins}"

@@ -21,14 +21,17 @@ class MenuState(State):
         fullscreen: Callable[[], bool] | None = None,
         on_encyclopedia: Callable[[], None] | None = None,
         on_dev_arena: Callable[[], None] | None = None,
-        on_coop: Callable[[], None] | None = None,
+        on_host: Callable[[], None] | None = None,
+        on_join: Callable[[], None] | None = None,
     ) -> None:
         self._on_quit = on_quit
         self._balance = balance
         self._notice = notice
         self._items: list[tuple[str | Callable[[], str], Callable[[], None]]] = [("Play", on_start)]
-        if on_coop is not None:
-            self._items.append(("Local Co-op", on_coop))
+        if on_host is not None:
+            self._items.append(("Host Co-op", on_host))
+        if on_join is not None:
+            self._items.append(("Join Co-op", on_join))
         if on_shop is not None:
             self._items.append(("Shop", on_shop))
         if on_encyclopedia is not None:
@@ -81,7 +84,7 @@ class MenuState(State):
             selected = index == self._cursor
             color = (255, 220, 120) if selected else (225, 230, 237)
             text = self._body.render(f"> {label}" if selected else label, True, color)
-            surface.blit(text, text.get_rect(center=(center_x, height // 2 + 4 + index * 43)))
+            surface.blit(text, text.get_rect(center=(center_x, height // 2 - 12 + index * 37)))
         hint = self._small.render(HINT, True, (153, 163, 176))
         surface.blit(hint, hint.get_rect(center=(center_x, height - 40)))
         if self._balance is not None:

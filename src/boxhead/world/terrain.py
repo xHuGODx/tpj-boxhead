@@ -33,7 +33,7 @@ class Terrain:
         # Configuração imutável é partilhada; só o terreno infinito tem estado de carga.
         return getattr(self.definition, name)
 
-    def update(self, center: Vector2) -> None:
+    def update(self, center: Vector2, positions: tuple[Vector2, ...] = ()) -> None:
         pass
 
     def spawn_candidates(self, center: Vector2, distance: float,
@@ -78,22 +78,28 @@ class InfiniteTerrain(Terrain):
             decorations.append(DecorationDef(point, rng.randrange(5)))
         return Chunk(tuple(obstacles), tuple(decorations))
 
-    def update(self, center: Vector2) -> None:
-        cell = (int(center.x // CHUNK_SIZE), int(center.y // CHUNK_SIZE))
-        if cell == self._center_chunk:
+    def update(self, center: Vector2, positions: tuple[Vector2, ...] = ()) -> None:
+        centers = positions or (center,)
+        cells = tuple(sorted({(int(p.x // CHUNK_SIZE), int(p.y // CHUNK_SIZE)) for p in centers}))
+        if cells == self._center_chunk:
             return
-        self._center_chunk = cell
-        keys = {(x,y) for x in range(cell[0]-CHUNK_RADIUS,cell[0]+CHUNK_RADIUS+1)
-                for y in range(cell[1]-CHUNK_RADIUS,cell[1]+CHUNK_RADIUS+1)}
+        self._center_chunk = cells
+        keys = {(x, y) for cx, cy in cells
+                for x in range(cx-CHUNK_RADIUS, cx+CHUNK_RADIUS+1)
+                for y in range(cy-CHUNK_RADIUS, cy+CHUNK_RADIUS+1)}
         self.chunks = {key: self.chunks[key] if key in self.chunks else self.generate_chunk(*key)
                        for key in sorted(keys)}
         self.obstacles = tuple(o for chunk in self.chunks.values() for o in chunk.obstacles
                                if o.key not in self._destroyed_obstacles)
         self.decorations = tuple(d for chunk in self.chunks.values() for d in chunk.decorations)
-        side = (2*CHUNK_RADIUS+1)*CHUNK_SIZE
-        self.bounds = Rect((cell[0]-CHUNK_RADIUS)*CHUNK_SIZE,
-                           (cell[1]-CHUNK_RADIUS)*CHUNK_SIZE,side,side)
+        left, top = min(x for x, _ in keys), min(y for _, y in keys)
+        right, bottom = max(x for x, _ in keys)+1, max(y for _, y in keys)+1
+        self.bounds = Rect(left*CHUNK_SIZE, top*CHUNK_SIZE,
+                           (right-left)*CHUNK_SIZE, (bottom-top)*CHUNK_SIZE)
         self.playable_bounds = self.bounds
+
+    def contains_loaded(self, point: Vector2) -> bool:
+        return (int(point.x // CHUNK_SIZE), int(point.y // CHUNK_SIZE)) in self.chunks
 
 
 

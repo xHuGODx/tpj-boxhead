@@ -30,10 +30,16 @@ SPRITE_PER_RADIUS = 2.9
 SHOOT_ANIMATION_SECONDS = 3 / 12
 CAMERA_SPEED = 8.0
 
-_CONTROLS = (
-    (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_SPACE),
-    (pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT, pygame.K_RCTRL),
-)
+CONTROL_KEYS = (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_SPACE)
+
+
+def read_controls(pressed):
+    return (
+        int(pygame.K_d in pressed) - int(pygame.K_a in pressed),
+        int(pygame.K_s in pressed) - int(pygame.K_w in pressed),
+        pygame.K_SPACE in pressed,
+    )
+
 
 class PlayingState(State):
     """A partida (`World`) pertence a esta instância e sobrevive a pausas.
@@ -63,6 +69,8 @@ class PlayingState(State):
         self._camera = Camera(viewport)
         self._camera.snap(self._world.team_center)
         self._pressed: set[int] = set()
+        self.player_index = 0
+        self.replicated_burning: set[int] = set()
         self._shooting_timers = [0.0] * len(self._world.players)
         self._active_anims: list[Animation] = []
         self._animators: dict[int, EnemyAnimator] = {}
@@ -79,16 +87,16 @@ class PlayingState(State):
     # ------------------------------------------------------------------ ciclo de vida
 
     def enter(self) -> None:
-        if not self._presentation_ready:
-            self._load_presentation()
-            self._presentation_ready = True
+        self.prepare_view()
         self._world.start_listening()
       
         held = pygame.key.get_pressed()
-        self._pressed = {key for controls in _CONTROLS[:len(self._world.players)]
-                         for key in controls if held[key]}
-        self._pressed.discard(pygame.K_SPACE)
-        self._pressed.discard(pygame.K_RCTRL)
+        self._pressed = {key for key in CONTROL_KEYS if held[key] and key != pygame.K_SPACE}
+
+    def prepare_view(self) -> None:
+        if not self._presentation_ready:
+            self._load_presentation()
+            self._presentation_ready = True
 
     def exit(self) -> None:
         self._pressed.clear()
@@ -137,30 +145,32 @@ class PlayingState(State):
             self._pressed.clear()
 
     def update(self, dt: float) -> None:
-        actions = []
-        for index, (up, left, down, right, fire) in enumerate(_CONTROLS[:len(self._world.players)]):
-            direction = Vector2(
-                (right in self._pressed) - (left in self._pressed),
-                (down in self._pressed) - (up in self._pressed),
-            )
-            moved = self._world.apply(Move(direction), dt, index)
-            fired = self._world.fire_held(dt, fire in self._pressed, index)
-            actions.append((direction if moved else Vector2(), fired))
-
-        self._world.update(dt)
-        self._events.dispatch()
-        if self._world.coop:
-            self._camera.snap(self._world.team_center)
-        else:
-            self._camera.follow(self._world.team_center, dt, CAMERA_SPEED)
-        for index, (direction, fired) in enumerate(actions[1:], 1):
-            self._update_player_animation(index, dt, direction, fired)
-        self._update_animations(dt, *actions[0])
-
+        animations = self.advance_world(dt, (read_controls(self._pressed),))
+        self.animate_view(dt, animations)
         if not self._world.live_players:
             self._on_game_over(self._world)
         elif self._world.choice_player is not None:
             self._on_augment_choice(self)
+
+    def advance_world(self, dt, controls):
+        animations = []
+        for index, (x, y, fire) in enumerate(controls):
+            direction = Vector2(x, y)
+            moved = self._world.apply(Move(direction), dt, index)
+            fired = self._world.fire_held(dt, fire, index)
+            animations.append((bool(moved and (x or y)), fired))
+        self._world.update(dt)
+        self._events.dispatch()
+        return animations
+
+    def animate_view(self, dt, animations):
+        local = self._world.players[self.player_index]
+        target = local.position if local.alive else self._world.team_center
+        self._camera.follow(target, dt, CAMERA_SPEED)
+        for index, (moving, fired) in enumerate(animations[1:], 1):
+            self._update_player_animation(index, dt, Vector2(int(moving), 0), fired)
+        moving, fired = animations[0]
+        self._update_animations(dt, Vector2(int(moving), 0), fired)
 
     def _update_player_animation(self, index, dt, direction, fired):
         if fired:
@@ -234,15 +244,17 @@ class PlayingState(State):
                 )
 
         self._draw_ammo_pickups(surface, top_left, bottom_right)
-        self._burning_ids = {burn.enemy.id for runner in self._world.runners
-                             for burn in runner.combat.burns.values() if burn.enemy.alive}
+        self._burning_ids = self.replicated_burning | {
+            burn.enemy.id for runner in self._world.runners
+            for burn in runner.combat.burns.values() if burn.enemy.alive
+        }
         self._draw_entities(surface, top_left, bottom_right)
         self._draw_bodies_and_fx(surface)
         self._draw_projectiles(surface)
         if self._show_debug:
             self._draw_hitboxes(surface)
         self._hud.draw(surface, self._world)
-        self._enemy_tracker.draw(surface, self._world, self._camera)
+        self._enemy_tracker.draw(surface, self._world, self._camera, self.player_index)
 
     def _draw_ammo_pickups(self, surface, top_left, bottom_right) -> None:
         for pickup in self._world.ammo_drops.pickups:

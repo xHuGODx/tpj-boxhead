@@ -61,13 +61,13 @@ class BuildPanel:
             self.text(label,(x,top),20,MUTED)
             self.text(value,(x+width,top),22,TEXT,True)
 
-    def draw(self, surface, world, index, action, player_index=0):
+    def draw(self, surface, world, index, action, player_index=0, *, network_hint=None):
         runner = world.runners[player_index]
         self.canvas.fill((10, 15, 25, 246))
         for y in range(100):
             pygame.draw.line(self.canvas, (20+y//8, 23+y//12, 42+y//6), (0,y),(1100,y))
         self.text('RUN DOSSIER', (32,24), 48)
-        subtitle = f'PAUSED / P{player_index+1} BUILD / TAB switch player' if world.coop else 'PAUSED / YOUR BUILD'
+        subtitle = f'PAUSED / P{player_index+1} BUILD' if world.coop else 'PAUSED / YOUR BUILD'
         self.text(subtitle, (34,72), 18, GOLD)
         p = runner.player
         m, weapon = p.modifiers, p.weapon
@@ -128,12 +128,16 @@ class BuildPanel:
                 height=280*VISIBLE/len(owned)
                 y=194+(280-height)*first/(len(owned)-VISIBLE)
                 pygame.draw.rect(self.canvas,GOLD,(1057,round(y),3,round(height)),border_radius=1)
-        for i,label in enumerate(('RESUME','MAIN MENU')):
-            rect=pygame.Rect(32+i*185,626,173,40)
-            pygame.draw.rect(self.canvas,GOLD if action==i else (29,39,55),rect,border_radius=7)
-            image=self.fonts[24].render(label,True,(16,22,34) if action==i else MUTED)
-            self.canvas.blit(image,image.get_rect(center=rect.center))
-        self.text('W/S archive  /  A/D action  /  SPACE confirm  /  ESC resume', (1068,640),20,MUTED,True)
+        if network_hint is not None:
+            self.text(network_hint, (34,640), 22, GOLD)
+            self.text('W/S browse augments', (1068,640), 20, MUTED, True)
+        else:
+            for i,label in enumerate(('RESUME','MAIN MENU')):
+                rect=pygame.Rect(32+i*185,626,173,40)
+                pygame.draw.rect(self.canvas,GOLD if action==i else (29,39,55),rect,border_radius=7)
+                image=self.fonts[24].render(label,True,(16,22,34) if action==i else MUTED)
+                self.canvas.blit(image,image.get_rect(center=rect.center))
+            self.text('W/S archive  /  A/D action  /  SPACE confirm  /  ESC resume', (1068,640),20,MUTED,True)
         scale=min(surface.get_width()/1100,surface.get_height()/700)
         size=(round(1100*scale),round(700*scale))
         image=pygame.transform.smoothscale(self.canvas,size)

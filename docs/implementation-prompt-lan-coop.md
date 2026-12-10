@@ -1,6 +1,9 @@
 # Prompt de implementação — co-op LAN para dois jogadores
 
-Estado: plano editável, ainda não implementado. Os valores abaixo são propostas iniciais.
+O modo TCP direto para dois jogadores está implementado. O guia de utilização
+está no [README](../README.md#tcp-co-op-and-maps). Este documento conserva o plano
+original. A implementação atual envia snapshots completos e suaviza as posições
+no cliente. Deltas, previsão local e reconexão continuam como propostas.
 
 ## Como usar
 

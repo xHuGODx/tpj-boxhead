@@ -5,7 +5,7 @@ from pygame import Vector2
 TRACK_LAST = 5
 
 
-def targets(world, camera, size):
+def targets(world, camera, size, player_index=0):
     alive = [enemy for enemy in world.enemies if enemy.alive]
     if not 0 < len(alive) <= TRACK_LAST:
         return []
@@ -15,7 +15,8 @@ def targets(world, camera, size):
     # Keep pointers clear of the stats header and weapon/ammo footer.
     safe = pygame.Rect(38, min(218, size[1]//3), size[0]-76,
                        size[1]-min(218, size[1]//3)-108)
-    origin = camera.world_to_screen(world.player.position)
+    player = world.players[player_index]
+    origin = camera.world_to_screen(player.position if player.alive else world.team_center)
     result = []
     for enemy in alive:
         position = camera.world_to_screen(enemy.position)
@@ -50,8 +51,8 @@ class EnemyTracker:
     def __init__(self):
         self.font = pygame.font.Font(None, 20)
 
-    def draw(self, surface, world, camera):
-        for item in targets(world,camera,surface.get_size()):
+    def draw(self, surface, world, camera, player_index=0):
+        for item in targets(world, camera, surface.get_size(), player_index):
             point, direction = item['point'], item['direction']
             side = direction.rotate(90)
             pygame.draw.circle(surface,(15,22,33),point,20)

@@ -19,7 +19,7 @@ from boxhead.world.result import RunReason, RunResult
 
 from pygame import Rect, Vector2
 
-from boxhead.core.commands import Command, Move, Shoot
+from boxhead.core.commands import Command, Shoot
 from boxhead.core.events import (
     EnemyKilled, EventQueue, PlayerDied, RoundCompleted, RoundStarted, RunFinished, make_counter,
 )
@@ -80,6 +80,7 @@ class World:
         viewport: tuple[int, int] = (1100, 700),
         ammo_drops: AmmoDropConfig = AmmoDropConfig(),
         partner: Player | None = None,
+        partner_modifiers: Modifiers | None = None,
     ) -> None:
         self.viewport = viewport
         self.rng = rng if rng is not None else random.Random()
@@ -88,7 +89,8 @@ class World:
         self._barrel_damage: dict[tuple[int, int, int], float] = {}
         primary = player if player is not None else Player(position=Vector2(map.player_start))
         self.players = (primary,) if partner is None else (primary, partner)
-        self.runners = tuple(RunPlayer(p, base_modifiers, i) for i, p in enumerate(self.players))
+        bases = (base_modifiers, partner_modifiers)
+        self.runners = tuple(RunPlayer(p, bases[i], i) for i, p in enumerate(self.players))
         if partner is not None:
             self._constrain(partner.position, partner.radius)
         self.events = events if events is not None else EventQueue()
@@ -279,28 +281,9 @@ class World:
                 return False
             self._fire_weapon(weapon, player_index=player_index)
             return True
-        previous = Vector2(player.position)
         player.apply(command, dt)
-        if self.coop and isinstance(command, Move):
-            partner = self.players[1 - player_index]
-            if partner.alive:
-                self._constrain_teammate(player, partner, previous)
-                return True
         self._constrain(player.position, player.radius)
         return True
-
-    def _constrain_teammate(self, player: Player, partner: Player, previous: Vector2) -> None:
-        """Keep both players inside the shared camera, allowing motion along its edge."""
-        center = partner.position
-        old_x, old_y = previous - center
-        limit_x = max(0, self.viewport[0] - 200, abs(old_x))
-        limit_y = max(0, self.viewport[1] - 300, abs(old_y))
-        position = player.position
-        position.x = max(center.x - limit_x, min(center.x + limit_x, position.x))
-        position.y = max(center.y - limit_y, min(center.y + limit_y, position.y))
-        self._constrain(position, player.radius)
-        if abs(position.x - center.x) > limit_x or abs(position.y - center.y) > limit_y:
-            player.position = previous
 
     def fire_held(self, dt: float, held: bool, player_index: int = 0) -> bool:
         """Consume only elapsed firing time; idle/empty frames never bank shots."""
@@ -751,7 +734,7 @@ class World:
     def _refresh_terrain(self) -> None:
         old_chunk = getattr(self.map, "_center_chunk", None)
         center = self.team_center
-        self.map.update(center)
+        self.map.update(center, tuple(player.position for player in self.live_players))
         if not self.map.infinite:
             return
         if old_chunk != self.map._center_chunk:
@@ -761,17 +744,18 @@ class World:
             if enemy.alive and live and all(
                 enemy.position.distance_squared_to(p.position) > 1450**2 for p in live
             ):
-                candidates = self.map.spawn_candidates(center, 900, self.viewport, 100+enemy.radius)
+                candidates = self.map.spawn_candidates(min(live, key=lambda p: p.position.distance_squared_to(enemy.position)).position,
+                                                       900, self.viewport, 100+enemy.radius)
                 point = next((p for p in candidates if self.can_spawn_at(p, enemy.radius)), None)
                 if point is not None:
                     enemy.position = Vector2(point)
                     enemy.outbox.clear()
                     enemy.change_state(ChaseState())
-        area = self.map.playable_bounds
-        self.projectiles = [p for p in self.projectiles if area.collidepoint(p.position)]
-        self.corpses = [e for e in self.corpses if area.collidepoint(e.position)]
-        self.fx = [f for f in self.fx if area.collidepoint(f.position)]
-        self.ammo_drops.pickups = [p for p in self.ammo_drops.pickups if area.collidepoint(p.position)]
+        loaded = self.map.contains_loaded
+        self.projectiles = [p for p in self.projectiles if loaded(p.position)]
+        self.corpses = [e for e in self.corpses if loaded(e.position)]
+        self.fx = [f for f in self.fx if loaded(f.position)]
+        self.ammo_drops.pickups = [p for p in self.ammo_drops.pickups if loaded(p.position)]
 
     # ------------------------------------------------------------------ colisões com o mapa
 

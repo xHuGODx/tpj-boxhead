@@ -252,11 +252,10 @@ class RoundDirector:
     def _pick_spawn_point(self, world: World, definition: EnemyDef) -> Vector2 | None:
         opening = self.round_number <= self.config.opening_rounds
         margin = (64 if opening else 96)+definition.radius
-        center = world.team_center
         live = world.live_players
-        candidates = world.map.spawn_candidates(center,
-                                                self.config.min_spawn_distance,
-                                                world.viewport, margin)
+        candidates = [point for player in live for point in world.map.spawn_candidates(
+            player.position, self.config.min_spawn_distance, world.viewport, margin
+        )]
         def valid(points):
             return [point for point in points
                     if all(point.distance_to(p.position) >= self.config.min_spawn_distance for p in live)
@@ -270,7 +269,9 @@ class RoundDirector:
         if opening:
             direct = [point for point in nearby if any(world.line_of_sight(point, p.position) for p in live)]
             nearby = direct or nearby
-        closest = min(point.distance_to(center) for point in nearby)
+        def distance_to_team(point):
+            return min(point.distance_to(player.position) for player in live)
+        closest = min(map(distance_to_team, nearby))
         band = 120 if opening else 220
-        close = [point for point in nearby if point.distance_to(center) <= closest+band]
+        close = [point for point in nearby if distance_to_team(point) <= closest+band]
         return Vector2(world.rng.choice(close))

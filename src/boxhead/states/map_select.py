@@ -1,4 +1,4 @@
-"""Map and loadout selection for solo and shared-screen runs."""
+"""Map and loadout selection for solo runs."""
 from collections.abc import Callable
 
 import pygame
@@ -16,19 +16,15 @@ class MapSelectState(State):
     def __init__(
         self, on_select: Callable[[str], None], on_back: Callable[[], None], selected: str,
         weapons: tuple[str, ...] = ("Pistol",), selected_weapon: str = "Pistol",
-        on_weapon: Callable[[str], None] | None = None, *,
-        partner_weapon: str | None = None,
-        on_partner_weapon: Callable[[str], None] | None = None,
+        on_weapon: Callable[[str], None] | None = None,
     ):
         self._on_select = on_select
         self._on_back = on_back
         self._keys = tuple(MAPS)
         self._cursor = self._keys.index(selected)
         self._weapons = weapons
-        self._coop = partner_weapon is not None
-        chosen = (selected_weapon, partner_weapon) if self._coop else (selected_weapon,)
-        self._weapon_cursors = [weapons.index(name) if name in weapons else 0 for name in chosen]
-        self._loadout_callbacks = (on_weapon, on_partner_weapon)
+        self._weapon_cursor = weapons.index(selected_weapon) if selected_weapon in weapons else 0
+        self._on_weapon = on_weapon
 
     def enter(self):
         self._title = pygame.font.Font(None, 54)
@@ -53,18 +49,13 @@ class MapSelectState(State):
         elif key in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d):
             step = -1 if key in (pygame.K_LEFT, pygame.K_a) else 1
             self._cursor = (self._cursor + step) % len(self._keys)
-        elif self._coop and key in (pygame.K_UP, pygame.K_DOWN):
-            self._step_weapon(1, -1 if key == pygame.K_UP else 1)
         elif key in (pygame.K_q, pygame.K_e, pygame.K_w, pygame.K_s, pygame.K_UP, pygame.K_DOWN):
-            self._step_weapon(0, -1 if key in (pygame.K_q, pygame.K_w, pygame.K_UP) else 1)
+            step = -1 if key in (pygame.K_q, pygame.K_w, pygame.K_UP) else 1
+            self._weapon_cursor = (self._weapon_cursor + step) % len(self._weapons)
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE) and not getattr(event, "repeat", False):
-            for cursor, callback in zip(self._weapon_cursors, self._loadout_callbacks):
-                if callback is not None:
-                    callback(self._weapons[cursor])
+            if self._on_weapon is not None:
+                self._on_weapon(self._weapons[self._weapon_cursor])
             self._on_select(self._keys[self._cursor])
-
-    def _step_weapon(self, index, step):
-        self._weapon_cursors[index] = (self._weapon_cursors[index] + step) % len(self._weapons)
 
     def update(self, dt):
         pass
@@ -78,8 +69,7 @@ class MapSelectState(State):
         surface.fill((19, 23, 29))
         width, height = surface.get_size()
         accent, muted = (255, 220, 120), (170, 180, 190)
-        title = "LOCAL CO-OP" if self._coop else "CHOOSE MAP"
-        self._center_text(surface, self._title, title, (width//2, 88), (235, 77, 76))
+        self._center_text(surface, self._title, "CHOOSE MAP", (width//2, 88), (235, 77, 76))
         card_width, gap = 192, 12
         total = len(self._keys) * (card_width + gap) - gap
         top = height//2 - 170
@@ -97,17 +87,8 @@ class MapSelectState(State):
             self._center_text(surface, self._small, mode, (rect.centerx, rect.y+182), accent if selected else muted)
         description = MAPS[self._keys[self._cursor]].description
         self._center_text(surface, self._small, description, (width//2, top+235), muted)
-        if self._coop:
-            for index, position in enumerate((width//3, 2*width//3)):
-                weapon = self._weapons[self._weapon_cursors[index]]
-                controls = "W/S" if index == 0 else "Up/Down"
-                self._center_text(surface, self._body, f"P{index+1}  < {weapon} >  ({controls})",
-                                  (position, height-170), accent if index == 0 else (110, 211, 255))
-            self._center_text(surface, self._small, "P1 WASD + Space     P2 Arrows + Right Ctrl",
-                              (width//2, height-120), muted)
-        else:
-            weapon = self._weapons[self._weapon_cursors[0]]
-            self._center_text(surface, self._body, f"Run weapon  < {weapon} >  (W/S or Q/E)",
-                              (width//2, height-145), accent)
+        weapon = self._weapons[self._weapon_cursor]
+        self._center_text(surface, self._body, f"Run weapon  < {weapon} >  (W/S or Q/E)",
+                          (width//2, height-145), accent)
         self._center_text(surface, self._small, "A/D map · SPACE / ENTER play · ESC back",
                           (width//2, height-70), muted)
