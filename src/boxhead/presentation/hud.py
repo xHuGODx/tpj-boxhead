@@ -8,6 +8,7 @@ from boxhead.presentation.icons import ICONS
 _TEXT = (225,230,237)
 _MUTED = (153,163,176)
 _ACCENT = (255,220,120)
+PLAYER_COLORS = (_ACCENT, (110,211,255))
 RARITY_COLORS = {Rarity.GRAY:(170,176,186), Rarity.GOLD:(235,190,70), Rarity.PRISMATIC:(190,120,255)}
 
 def round_label(director):
@@ -49,6 +50,9 @@ class HUD:
 
     def draw(self, surface: pygame.Surface, world) -> None:
         self._world = world
+        if world.coop:
+            self._draw_coop(surface, world)
+            return
         player, progression = world.player, world.progression
         bar_x = 16 + 36 + 10
 
@@ -124,6 +128,45 @@ class HUD:
         surface.blit(self._scale(self._weapon_icons[player.weapon_slot], (28,28)),
                      (rect.left - 36, rect.centery - 14))
         surface.blit(label, rect)
+
+    def _draw_coop(self, surface, world):
+        width, height = surface.get_size()
+        director = world.director
+        for index, runner in enumerate(world.runners):
+            player, progression = runner.player, runner.progression
+            color = PLAYER_COLORS[index]
+            panel = pygame.Rect(14, height-114, 272, 100)
+            if index:
+                panel.right = width - 14
+            pygame.draw.rect(surface, (20, 26, 34), panel, border_radius=8)
+            pygame.draw.rect(surface, color, panel, 1, border_radius=8)
+            label = f"P{index+1}   {player.weapon.name}   LV {progression.level}"
+            surface.blit(self._font.render(label, True, color), (panel.x+12, panel.y+9))
+            hp_bar = pygame.Rect(panel.x+12, panel.y+34, panel.width-24, 21)
+            self._draw_bar(surface, hp_bar, player.health/player.max_health, (192, 65, 73))
+            hp = self._small.render(f"{math.ceil(player.health)}/{math.ceil(player.max_health)} HP",
+                                    True, _TEXT)
+            surface.blit(hp, hp.get_rect(center=hp_bar.center))
+            self._draw_bar(surface, pygame.Rect(panel.x+12, panel.y+79, panel.width-24, 8),
+                           progression.xp_ratio, color)
+            status = (f"Ammo {player.ammo}/{player.weapon.max_ammo}" if player.alive
+                      else "Down · back next round")
+            surface.blit(self._small.render(status, True, color), (panel.x+12, panel.y+58))
+        if director is not None:
+            label = round_label(director)
+            if director.phase is Phase.INTERMISSION:
+                label = f"ROUND {director.round_number+1} IN {math.ceil(max(0, director.intermission_left))}"
+            title = self._font_big.render(label, True, _TEXT)
+            surface.blit(title, title.get_rect(topright=(width-16, 16)))
+            remaining = world.alive_enemy_count + director.pending
+            stats = self._font.render(f"ENEMIES {remaining}   KILLS {world.stats.kills}", True, _TEXT)
+            surface.blit(stats, stats.get_rect(topright=(width-16, 53)))
+        team = self._font.render(f"{world.map.name}   ·   {world.stats.coins} coins", True, _TEXT)
+        surface.blit(team, (16, 16))
+        if world.ammo_notice_left > 0:
+            pickup = self._small.render("Team ammo collected", True, _ACCENT)
+            surface.blit(pickup, pickup.get_rect(midbottom=(width//2, height-24)))
+        self._draw_boss_bar(surface)
 
     def _draw_boss_bar(self, surface: pygame.Surface) -> None:
         boss = next((e for e in self._world.enemies if e.is_boss and e.alive), None)

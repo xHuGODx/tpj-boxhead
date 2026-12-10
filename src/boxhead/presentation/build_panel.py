@@ -23,8 +23,8 @@ class BuildPanel:
         self.painter.prepare(['augments/augment_icons.png', 'weapons/weapon_icons.png'])
 
     @staticmethod
-    def owned(world):
-        return sorted(world.inventory.owned(), key=lambda item:
+    def owned(world, player_index=0):
+        return sorted(world.runners[player_index].inventory.owned(), key=lambda item:
                       ({Rarity.PRISMATIC: 0, Rarity.GOLD: 1, Rarity.GRAY: 2}[item[0].rarity], item[0].name))
 
     def text(self, value, position, size=22, color=TEXT, right=False):
@@ -61,15 +61,18 @@ class BuildPanel:
             self.text(label,(x,top),20,MUTED)
             self.text(value,(x+width,top),22,TEXT,True)
 
-    def draw(self, surface, world, index, action):
+    def draw(self, surface, world, index, action, player_index=0):
+        runner = world.runners[player_index]
         self.canvas.fill((10, 15, 25, 246))
         for y in range(100):
             pygame.draw.line(self.canvas, (20+y//8, 23+y//12, 42+y//6), (0,y),(1100,y))
         self.text('RUN DOSSIER', (32,24), 48)
-        self.text('PAUSED / YOUR BUILD', (34,72), 18, GOLD)
-        p, m, weapon = world.player, world.player.modifiers, world.player.weapon
+        subtitle = f'PAUSED / P{player_index+1} BUILD / TAB switch player' if world.coop else 'PAUSED / YOUR BUILD'
+        self.text(subtitle, (34,72), 18, GOLD)
+        p = runner.player
+        m, weapon = p.modifiers, p.weapon
         round_number = world.director.round_number if world.director else world.stats.round
-        self.text(f'ROUND {round_number:02}   /   LV {world.progression.level:02}',(1068,28),28,GOLD,True)
+        self.text(f'ROUND {round_number:02}   /   LV {runner.progression.level:02}',(1068,28),28,GOLD,True)
         self.text(f'{world.map.name}  /  {world.elapsed/60:.0f}m {world.elapsed%60:02.0f}s  /  {world.stats.kills} kills',
                   (1068,65),20,MUTED,True)
         self.panel(pygame.Rect(32,112,250,492),'SURVIVOR','Effective stats / live bonuses included')
@@ -83,7 +86,7 @@ class BuildPanel:
             ('XP gain',f'{m.xp_gain_multiplier:.2f}x'), ('Body size',f'{p.size_multiplier:.2f}x'),
             ('Blast radius',f'{1+m.blast_radius_bonus:.2f}x'), ('Revival charges',p.revivals_left),
         ])
-        self.text(f'SLIP {world.combat.slip_hits}    REDLINE {world.combat.rhythm_hits}',(50,570),18,GOLD)
+        self.text(f'SLIP {runner.combat.slip_hits}    REDLINE {runner.combat.rhythm_hits}',(50,570),18,GOLD)
         self.panel(pygame.Rect(298,112,250,492),'LOADOUT',weapon.name.upper())
         self.painter.blit(self.canvas,'weapons/weapon_icons.png',(423,217),(86,86),p.weapon_slot)
         projectiles = weapon.pellets*m.projectile_count
@@ -96,7 +99,7 @@ class BuildPanel:
         ])
         self.wrapped('*All bullets hit; includes crit average. Excludes burns, echoes and splash.',pygame.Rect(316,518,214,65))
         self.panel(pygame.Rect(564,112,504,492),'AUGMENT ARCHIVE','Rarity sorted / every selected augment and stack')
-        owned = self.owned(world)
+        owned = self.owned(world, player_index)
         index = max(0,min(index,len(owned)-1))
         first = min(max(0,index-VISIBLE+1),max(0,len(owned)-VISIBLE))
         if not owned:

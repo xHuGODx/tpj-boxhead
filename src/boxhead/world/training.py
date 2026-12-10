@@ -68,7 +68,7 @@ class TrainingWorld(World):
         self.fx.clear()
         self.ammo_drops.pickups.clear()
         self.bodies.clear()
-        self.combat = CombatEffects()
+        self.runners[0].combat = CombatEffects()
         self.player.temporary_as = self.player.temporary_move = 0.0
         self.behaviors.clear()
         self._sync_behaviors()
@@ -106,13 +106,13 @@ class TrainingWorld(World):
                     added = True
             if not added:
                 raise ValueError("Incompatible augments or missing prerequisite.")
-        self.inventory = candidate
+        self.runners[0].inventory = candidate
         self.player.set_modifiers(candidate.modifiers)
         self.player.health = self.player.max_health
         self.reset_test()
 
     def clear_build(self):
-        self.inventory = AugmentInventory()
+        self.runners[0].inventory = AugmentInventory()
         self.player.set_modifiers(self.inventory.modifiers)
         self.player.health = self.player.max_health
         self.player.revivals_used = 0
@@ -126,7 +126,7 @@ class TrainingWorld(World):
         # Dummies stay fixed, never chase, attack or push each other around.
         pass
 
-    def damage_enemy(self, enemy, amount, chain_depth=0, *, weapon_name=None):
+    def damage_enemy(self, enemy, amount, chain_depth=0, *, weapon_name=None, player_index=0):
         if not enemy.alive or amount <= 0:
             return False
         if self.first_damage_at is None:
@@ -136,7 +136,8 @@ class TrainingWorld(World):
         self.highest_damage = max(self.highest_damage, amount)
         if not self.killable:
             return False
-        killed = super().damage_enemy(enemy, amount, chain_depth, weapon_name=weapon_name)
+        killed = super().damage_enemy(enemy, amount, chain_depth, weapon_name=weapon_name,
+                                      player_index=player_index)
         if killed:
             self.target_kills += 1
         return killed

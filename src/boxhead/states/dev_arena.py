@@ -66,7 +66,7 @@ class DevArenaState(PlayingState):
         self.editor_open = not self.editor_open
         self._set_search(False)
         self._pressed.clear()
-        self._shooting_timer = 0
+        self._shooting_timers[0] = 0
 
     def _edit_stack(self, step):
         items = self.filtered()

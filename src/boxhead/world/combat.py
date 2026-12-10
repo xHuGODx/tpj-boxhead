@@ -38,21 +38,23 @@ class CombatEffects:
     slip_hits: int = 0
     rhythm_hits: int = 0
 
+    player_index: int = 0
+
     def refresh(self, world):
         now = world.elapsed
         if now >= self.slip_until:
             self.slip_bonus = 0; self.slip_hits = 0
         if now >= self.rhythm_until:
             self.rhythm_bonus = 0; self.rhythm_hits = 0
-        world.player.temporary_move = self.slip_bonus
-        world.player.temporary_as = self.rhythm_bonus
+        world.players[self.player_index].temporary_move = self.slip_bonus
+        world.players[self.player_index].temporary_as = self.rhythm_bonus
 
     def hit(self, world, projectile, enemy):
         if not projectile.primary or not enemy.alive:
             return
-        mods, now = world.player.modifiers, world.elapsed
+        mods, now = world.players[self.player_index].modifiers, world.elapsed
         if mods.ember_rounds:
-            dps = BURN_AD_RATIO * world.player.attack_damage * mods.ember_rounds
+            dps = BURN_AD_RATIO * world.players[self.player_index].attack_damage * mods.ember_rounds
             key = (enemy.id, now, dps, projectile.weapon_name)
             if key in self.burns:
                 self.burns[key].dps += dps
@@ -69,7 +71,7 @@ class CombatEffects:
         self.refresh(world)
 
     def queue_echoes(self, world, templates, fired_at):
-        for n in range(world.player.modifiers.aftershot):
+        for n in range(world.players[self.player_index].modifiers.aftershot):
             copies = tuple(replace(p, position=Vector2(p.position), velocity=Vector2(p.velocity),
                                    damage=p.damage * ECHO_DAMAGE, primary=False, critical=False,
                                    blast_damage=0.0, blast_radius=0.0,
@@ -80,22 +82,23 @@ class CombatEffects:
         for key, burn in tuple(self.burns.items()):
             end = min(world.elapsed, burn.expiry)
             if burn.enemy.alive and end > burn.last_tick:
-                world.damage_enemy(burn.enemy, burn.dps * (end - burn.last_tick), weapon_name=burn.weapon)
+                world.damage_enemy(burn.enemy, burn.dps * (end - burn.last_tick), weapon_name=burn.weapon,
+                                   player_index=self.player_index)
             burn.last_tick = end
             if not burn.enemy.alive or world.elapsed >= burn.expiry:
                 del self.burns[key]
-        if not world.player.alive:
+        if not world.players[self.player_index].alive:
             self.echoes.clear()
         pending = []
         for at, templates in self.echoes:
-            if not world.player.alive:
+            if not world.players[self.player_index].alive:
                 pending.clear()
                 break
             if at <= world.elapsed:
                 for template in templates:
-                    if not world.player.alive:
+                    if not world.players[self.player_index].alive:
                         break
-                    world.emit_projectile(replace(template, position=world.player.position + template.position,
+                    world.emit_projectile(replace(template, position=world.players[self.player_index].position + template.position,
                                                   hit_ids=set()))
             else:
                 pending.append((at, templates))

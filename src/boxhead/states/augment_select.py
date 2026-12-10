@@ -28,10 +28,12 @@ class AugmentSelectState(State):
         offer: Offer,
         on_choose: Callable[[Augment], None],
         on_pause: Callable[[State], None] | None = None,
+        player_index: int = 0,
     ) -> None:
         self._resume_target = resume_target
         self._world = world
         self._offer = offer
+        self._player_index = player_index
         self._on_choose = on_choose
         self._on_pause = on_pause
         self._chosen = False
@@ -120,4 +122,4 @@ class AugmentSelectState(State):
         surface.blit(self._overlay, (0, 0))
 
         assert self._cards is not None
-        self._cards.draw(surface, self._world, self._offer, self._cursor, self.locked)
+        self._cards.draw(surface, self._world, self._offer, self._cursor, self.locked, self._player_index)

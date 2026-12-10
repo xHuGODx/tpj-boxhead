@@ -30,3 +30,4 @@ class Projectile:
     first_step: float | None = None
     blast_damage: float = 0.0
     blast_radius: float = 0.0
+    player_index: int = 0

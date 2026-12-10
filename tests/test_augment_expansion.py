@@ -138,14 +138,14 @@ class ExpansionTests(unittest.TestCase):
         w=world(Modifiers(max_health_bonus=25, attack_damage_bonus=20))
         a=AUGMENTS_BY_ID['siege_frame']
         w.progression.reward_prismatic('Boss')
-        w._offer=Offer((a,),Rarity.PRISMATIC,Rarity.PRISMATIC)
+        w.runners[0].offer=Offer((a,),Rarity.PRISMATIC,Rarity.PRISMATIC)
         w.choose_augment(a)
         self.assertAlmostEqual(w.player.max_health,162.5)
         self.assertAlmostEqual(w.player.attack_damage,138)
         self.assertAlmostEqual(w.player.radius,25.2)
         # Fully obstructed map must reject growth without consuming the choice.
         w.map.obstacles=(ObstacleDef(Rect(-2048,-1536,4096,3072),0),)
-        w.progression.reward_prismatic('Boss'); w._offer=Offer((a,),Rarity.PRISMATIC,Rarity.PRISMATIC)
+        w.progression.reward_prismatic('Boss'); w.runners[0].offer=Offer((a,),Rarity.PRISMATIC,Rarity.PRISMATIC)
         with self.assertRaises(ValueError): w.choose_augment(a)
         self.assertEqual(w.inventory.stacks(a.id),1)
         self.assertEqual(w.progression.pending_choices,1)

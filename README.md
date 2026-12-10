@@ -12,7 +12,7 @@ design patterns applied to concrete problems.
 
 ## Current state
 
-Two bounded arenas and an infinite map are playable, with an animated player,
+Four bounded arenas and an infinite map are playable solo or in local co-op, with
 three weapons, two enemy types, a boss, rounds, XP, augments and permanent upgrades.
 The menu, pause, map and augment selection, and game-over screens are connected.
 Run results are immutable and rewards are saved once per run. Sprites are bundled
@@ -72,6 +72,33 @@ Fullscreen can also be toggled in the main menu or enabled at startup with
 `uv run boxhead --fullscreen`. The preference is saved in the profile. The logical
 canvas keeps its aspect ratio and play area; some monitors may show black bars.
 Mouse coordinates are mapped back to the canvas for augment selection.
+
+## Local co-op and maps
+
+Choose **Local Co-op** in the main menu for two players sharing a keyboard and
+screen. Pick any map with A/D. P1 selects a weapon with W/S and P2 selects
+with Up/Down. Both use the weapons unlocked in the local profile.
+
+| Player | Move and aim | Fire |
+| --- | --- | --- |
+| P1 | WASD | Space |
+| P2 | Arrow keys | Right Ctrl |
+
+Both players share enemies, rounds and coins. The game credits the team result
+once to the local profile. Each player has their own health, weapon, ammunition,
+XP and augments. An ammo crate replenishes both players. Augment choices pause
+the team and show whose turn it is. Press **Tab** in the pause menu to switch
+between builds. Friendly projectiles pass through teammates, while exploding
+barrels can damage either player.
+
+A fallen player returns at the start of the next round with half health if their
+teammate survives. Both players falling ends the run. Co-op adds 50% enemy health
+and 50% to the normal round budget, subject to the existing spawn caps.
+
+**Foundry** has loading lanes, crate barricades and explosive barrels.
+**Sunken Court** has an open center with columns, rubble and routes on every side.
+Both have distinct pixel tiles and map previews drawn from their playable layouts.
+Arena, Ruins and Endless Lands are also available in both modes.
 
 ## Dev Arena
 

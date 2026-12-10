@@ -48,7 +48,9 @@ class MapDefinition:
     player_start: Vector2
     infinite: bool = False
     description: str = "A bounded arena with obstacles and endless rounds."
-    thumbnail: str = "maps/map_01_thumb.png"
+    thumbnail: str | None = "maps/map_01_thumb.png"
+    theme: str | None = None
+    partner_start_offset: tuple[int, int] = (72, 0)
 
     @property
     def playable_bounds(self) -> Rect:
@@ -141,4 +143,55 @@ INFINITE = replace(
     description="Explore an endless world with chunk-based terrain and endless rounds.",
     thumbnail="maps/map_03_thumb.png",
 )
-MAPS: dict[str, MapDefinition] = {"arena": ARENA, "ruins": RUINS, "infinite": INFINITE}
+FOUNDRY = MapDefinition(
+    name="Foundry",
+    bounds=Rect(-1536, -1024, 3072, 2048),
+    obstacles=tuple(_obstacle(x, y, sprite) for x, y, sprite in (
+        (-352, -280, 0), (-352, -200, 1), (-352, 200, 1), (-352, 280, 0),
+        (352, -280, 0), (352, -200, 1), (352, 200, 1), (352, 280, 0),
+        (-512, -200, 2), (512, 200, 2), (-720, 340, 2), (720, -340, 2),
+        (-960, -576, 0), (960, 576, 0), (-960, 576, 1), (960, -576, 1),
+        (0, -448, 2), (0, 448, 2),
+    )),
+    decorations=tuple(DecorationDef(Vector2(x, y), 3) for y in (-640, -128, 128, 640)
+                      for x in (-640, 0, 640)),
+    spawn_points=tuple(Vector2(x, y) for x, y in (
+        (-1280, -704), (0, -768), (1280, -704), (-1280, 0), (1280, 0),
+        (-1280, 704), (0, 768), (1280, 704),
+    )),
+    floor_tiles=(0, 1), tile_size=64, border_color=(191, 131, 72),
+    wall_thickness=64, player_start=Vector2(0, 128),
+    description="Long loading lanes, crate barricades and explosive barrel clusters.",
+    thumbnail=None, theme="foundry",
+)
+
+COURTYARD = MapDefinition(
+    name="Sunken Court",
+    bounds=Rect(-1728, -1152, 3456, 2304),
+    obstacles=tuple(_obstacle(x, y, sprite) for x, y, sprite in (
+        (-256, -192, 5), (256, -192, 5), (-256, 192, 5), (256, 192, 5),
+        (-640, -424, 4), (-640, -344, 3), (640, -424, 4), (640, -344, 3),
+        (-640, 424, 4), (-640, 344, 3), (640, 424, 4), (640, 344, 3),
+        (-256, -640, 5), (256, -640, 5), (-256, 640, 5), (256, 640, 5),
+        (-1120, -352, 3), (1120, -352, 4), (-1120, 352, 4), (1120, 352, 3),
+        (-872, 0, 2), (872, 0, 2),
+    )),
+    decorations=tuple(DecorationDef(Vector2(x, y), sprite) for x, y, sprite in (
+        (-380, 0, 1), (380, 0, 1), (0, -360, 0), (0, 360, 0),
+        (-830, -560, 4), (830, 560, 4), (-936, 500, 1), (936, -500, 1),
+        (-1248, 0, 0), (1248, 0, 0), (0, -840, 1), (0, 840, 1),
+    )),
+    spawn_points=tuple(Vector2(x, y) for x, y in (
+        (-1440, -832), (0, -928), (1440, -832), (-1440, 0), (1440, 0),
+        (-1440, 832), (0, 928), (1440, 832),
+    )),
+    floor_tiles=(2, 3), tile_size=64, border_color=(103, 158, 132),
+    wall_thickness=64, player_start=Vector2(0, 0),
+    description="An open central court with columns, rubble and routes on every side.",
+    thumbnail=None, theme="court",
+)
+
+MAPS: dict[str, MapDefinition] = {
+    "arena": ARENA, "ruins": RUINS, "foundry": FOUNDRY,
+    "court": COURTYARD, "infinite": INFINITE,
+}

@@ -8,7 +8,8 @@ import pygame
 from pygame import Vector2
 
 from boxhead.core.catalog import Animation, catalog
-from boxhead.presentation.hud import HUD
+from boxhead.presentation.hud import HUD, PLAYER_COLORS
+from boxhead.presentation.map_art import MapArt
 from boxhead.presentation.enemy_tracker import EnemyTracker
 from boxhead.presentation.sprites import SpritePainter
 from boxhead.core.commands import Move
@@ -29,7 +30,10 @@ SPRITE_PER_RADIUS = 2.9
 SHOOT_ANIMATION_SECONDS = 3 / 12
 CAMERA_SPEED = 8.0
 
-_CONTROL_KEYS = (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_SPACE)
+_CONTROLS = (
+    (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_SPACE),
+    (pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT, pygame.K_RCTRL),
+)
 
 class PlayingState(State):
     """A partida (`World`) pertence a esta instância e sobrevive a pausas.
@@ -57,10 +61,10 @@ class PlayingState(State):
 
         self._world = world if world is not None else World(events=events)
         self._camera = Camera(viewport)
-        self._camera.snap(self._world.player.position)
+        self._camera.snap(self._world.team_center)
         self._pressed: set[int] = set()
-        self._shooting_timer = 0.0
-        self._active_anim: Animation | None = None
+        self._shooting_timers = [0.0] * len(self._world.players)
+        self._active_anims: list[Animation] = []
         self._animators: dict[int, EnemyAnimator] = {}
         self._animator_types: dict[int, str] = {}
         self._enemy_sprites: dict[str, EnemySprite] = {}
@@ -81,18 +85,24 @@ class PlayingState(State):
         self._world.start_listening()
       
         held = pygame.key.get_pressed()
-        self._pressed = {key for key in _CONTROL_KEYS if held[key]}
+        self._pressed = {key for controls in _CONTROLS[:len(self._world.players)]
+                         for key in controls if held[key]}
+        self._pressed.discard(pygame.K_SPACE)
+        self._pressed.discard(pygame.K_RCTRL)
 
     def exit(self) -> None:
         self._pressed.clear()
         self._world.stop_listening()
 
     def _load_presentation(self) -> None:
-        self._player_sprite = PlayerSprite()
+        self._player_sprites = [PlayerSprite() for _ in self._world.players]
         self._env = EnvironmentSprite()
-        self._active_anim = self._player_sprite.for_state(
-            moving=False, shooting=False, orientation=self._world.player.orientation
-        )
+        theme = self._world.map.theme
+        self._map_art = MapArt(theme) if theme else None
+        self._active_anims = [
+            sprite.for_state(moving=False, shooting=False, orientation=player.orientation)
+            for sprite, player in zip(self._player_sprites, self._world.players, strict=True)
+        ]
 
         self._hud = HUD()
         self._enemy_tracker = EnemyTracker()
@@ -127,38 +137,48 @@ class PlayingState(State):
             self._pressed.clear()
 
     def update(self, dt: float) -> None:
-        direction = Vector2(
-            (pygame.K_d in self._pressed) - (pygame.K_a in self._pressed),
-            (pygame.K_s in self._pressed) - (pygame.K_w in self._pressed),
-        )
-        self._world.apply(Move(direction), dt)
-
-        fired = self._world.fire_held(dt, pygame.K_SPACE in self._pressed)
-        if fired:
-            self._shooting_timer = SHOOT_ANIMATION_SECONDS
-        self._shooting_timer = max(0.0, self._shooting_timer - dt)
+        actions = []
+        for index, (up, left, down, right, fire) in enumerate(_CONTROLS[:len(self._world.players)]):
+            direction = Vector2(
+                (right in self._pressed) - (left in self._pressed),
+                (down in self._pressed) - (up in self._pressed),
+            )
+            moved = self._world.apply(Move(direction), dt, index)
+            fired = self._world.fire_held(dt, fire in self._pressed, index)
+            actions.append((direction if moved else Vector2(), fired))
 
         self._world.update(dt)
         self._events.dispatch()
-        self._camera.follow(self._world.player.position, dt, CAMERA_SPEED)
-        self._update_animations(dt, direction, fired)
+        if self._world.coop:
+            self._camera.snap(self._world.team_center)
+        else:
+            self._camera.follow(self._world.team_center, dt, CAMERA_SPEED)
+        for index, (direction, fired) in enumerate(actions[1:], 1):
+            self._update_player_animation(index, dt, direction, fired)
+        self._update_animations(dt, *actions[0])
 
-        if not self._world.player.alive:
+        if not self._world.live_players:
             self._on_game_over(self._world)
-        elif self._world.progression.pending_choices > 0:
+        elif self._world.choice_player is not None:
             self._on_augment_choice(self)
 
-    def _update_animations(self, dt: float, direction: Vector2, fired: bool) -> None:
-        shooting = self._shooting_timer > 0
-        anim = self._player_sprite.for_state(
+    def _update_player_animation(self, index, dt, direction, fired):
+        if fired:
+            self._shooting_timers[index] = SHOOT_ANIMATION_SECONDS
+        self._shooting_timers[index] = max(0.0, self._shooting_timers[index] - dt)
+        shooting = self._shooting_timers[index] > 0
+        anim = self._player_sprites[index].for_state(
             moving=direction.length_squared() > 0,
             shooting=shooting,
-            orientation=self._world.player.orientation,
+            orientation=self._world.players[index].orientation,
         )
-        if anim is not self._active_anim or (fired and shooting):
-            anim.reset()  
-            self._active_anim = anim
-        self._active_anim.update(dt)
+        if anim is not self._active_anims[index] or (fired and shooting):
+            anim.reset()
+            self._active_anims[index] = anim
+        anim.update(dt)
+
+    def _update_animations(self, dt: float, direction: Vector2, fired: bool) -> None:
+        self._update_player_animation(0, dt, direction, fired)
 
         alive_ids = set()
         for enemy in (*self._world.enemies, *self._world.corpses):
@@ -191,7 +211,10 @@ class PlayingState(State):
         end_y = int(bottom_right.y // size + 1) * size
         for x in range(start_x, end_x, size):
             for y in range(start_y, end_y, size):
-                tile = self._env.floor_at(x // size, y // size, m.floor_tiles)
+                if not m.infinite and not m.bounds.collidepoint(x, y):
+                    continue
+                tile = (self._map_art.floor_at(x//size, y//size) if self._map_art
+                        else self._env.floor_at(x//size, y//size, m.floor_tiles))
                 screen = self._camera.world_to_screen(Vector2(x, y))
                 surface.blit(tile, (int(screen.x), int(screen.y)))
 
@@ -211,7 +234,8 @@ class PlayingState(State):
                 )
 
         self._draw_ammo_pickups(surface, top_left, bottom_right)
-        self._burning_ids = {burn.enemy.id for burn in self._world.combat.burns.values() if burn.enemy.alive}
+        self._burning_ids = {burn.enemy.id for runner in self._world.runners
+                             for burn in runner.combat.burns.values() if burn.enemy.alive}
         self._draw_entities(surface, top_left, bottom_right)
         self._draw_bodies_and_fx(surface)
         self._draw_projectiles(surface)
@@ -253,7 +277,9 @@ class PlayingState(State):
                 drawables.append(
                     (enemy.position.y, 1, lambda e=enemy: self._draw_enemy(surface, e))
                 )
-        drawables.append((world.player.position.y, 2, lambda: self._draw_player(surface)))
+        for index, player in enumerate(world.players):
+            if player.alive:
+                drawables.append((player.position.y, 2, lambda i=index: self._draw_player(surface, i)))
         drawables.sort(key=lambda item: (item[0], item[1]))
         for _, _, draw in drawables:
             draw()
@@ -270,17 +296,24 @@ class PlayingState(State):
         self, surface: pygame.Surface, screen_pos: Vector2, scale: float = 1.0
     ) -> None:
         size = (round(SHADOW_RENDER_SIZE[0] * scale), round(SHADOW_RENDER_SIZE[1] * scale))
-        shadow = self._scale(self._player_sprite.shadow, size)
+        shadow = self._scale(self._player_sprites[0].shadow, size)
         offset = SHADOW_OFFSET_Y * scale
         surface.blit(shadow, shadow.get_rect(center=(screen_pos.x, screen_pos.y + offset)))
 
-    def _draw_player(self, surface: pygame.Surface) -> None:
-        screen_pos = self._camera.world_to_screen(self._world.player.position)
-        scale = self._world.player.size_multiplier
+    def _draw_player(self, surface: pygame.Surface, player_index: int = 0) -> None:
+        player = self._world.players[player_index]
+        screen_pos = self._camera.world_to_screen(player.position)
+        scale = player.size_multiplier
+        if self._world.coop:
+            color = PLAYER_COLORS[player_index]
+            ring = pygame.Rect(0, 0, round(player.radius*2.35), round(player.radius))
+            ring.center = (round(screen_pos.x), round(screen_pos.y + 20*scale))
+            pygame.draw.ellipse(surface, color, ring, 2)
+            tag = self._elite_font.render(f"P{player_index+1}", True, color, (18, 22, 29))
+            surface.blit(tag, tag.get_rect(midbottom=(screen_pos.x, screen_pos.y-player.radius-8)))
         self._blit_shadow(surface, screen_pos, scale)
-        frame = self._scale(self._active_anim.current, tuple(round(v*scale) for v in SPRITE_RENDER_SIZE))
+        frame = self._scale(self._active_anims[player_index].current, tuple(round(v*scale) for v in SPRITE_RENDER_SIZE))
         surface.blit(frame, frame.get_rect(center=screen_pos))
-        player = self._world.player
         key = ("weapons/pistol.png", "weapons/shotgun.png", "weapons/smg.png")[player.weapon_slot]
         center = screen_pos + player.orientation * player.radius
         facing_left = player.orientation.x < 0
@@ -391,8 +424,9 @@ class PlayingState(State):
                 pygame.draw.circle(surface, (80, 200, 120), rect.center, rect.width // 2, 1)
             else:
                 pygame.draw.rect(surface, (80, 200, 120), rect, 1)
-        p = world.player
-        pygame.draw.circle(surface, (80, 160, 255), cam.world_to_screen(p.position), p.radius, 1)
+        for player in world.live_players:
+            pygame.draw.circle(surface, (80, 160, 255), cam.world_to_screen(player.position),
+                               player.radius, 1)
         for enemy in world.enemies:
             pygame.draw.circle(
                 surface, (255, 90, 90), cam.world_to_screen(enemy.position), enemy.radius, 1
@@ -411,7 +445,7 @@ class PlayingState(State):
         m = self._world.map
         if m.infinite:
             return
-        tile = self._env.wall_for(0)  
+        tile = self._map_art.wall if self._map_art else self._env.wall_for(0)
         t = m.wall_thickness
         b = m.bounds
 

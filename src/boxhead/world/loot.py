@@ -43,16 +43,26 @@ class AmmoDrops:
             self.pickups.append(AmmoPickup(Vector2(position), self.config.lifetime))
 
     def update(self, dt: float, position: Vector2, radius: float, arsenal: Arsenal) -> bool:
+        return self._collect(dt, ((position, radius),), (arsenal,))
+
+    def update_team(self, dt, players) -> bool:
+        contacts = tuple((player.position, player.radius) for player in players if player.alive)
+        return self._collect(dt, contacts, tuple(player.arsenal for player in players))
+
+    def _collect(self, dt, contacts, arsenals) -> bool:
         collected = False
         remaining = []
         for pickup in self.pickups:
             pickup.ttl -= dt
             if pickup.ttl <= 0:
                 continue
-            contact = circle_circle(position, radius, pickup.position, self.config.radius)
-            if contact and arsenal.replenish():
-                collected = True
-            else:
-                remaining.append(pickup)
+            touched = any(circle_circle(position, radius, pickup.position, self.config.radius)
+                          for position, radius in contacts)
+            if touched:
+                refilled = [arsenal.replenish() for arsenal in arsenals]
+                if any(refilled):
+                    collected = True
+                    continue
+            remaining.append(pickup)
         self.pickups = remaining
         return collected

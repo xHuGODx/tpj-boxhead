@@ -134,9 +134,9 @@ class RoundConfig:
         boss_index = max(1, round_number // max(1, self.boss_every))
         return self.boss_health_growth ** (boss_index - 1)
 
-    def round_total(self, round_number: int) -> int:
+    def round_total(self, round_number: int, budget_multiplier: float = 1) -> int:
         """Inimigos a criar na ronda: o orçamento normal, ou escoltas mais o boss."""
-        budget = self.enemy_budget(round_number)
+        budget = min(self.max_budget, round(self.enemy_budget(round_number) * budget_multiplier))
         if self.is_boss_round(round_number):
             return max(1, round(budget * self.boss_escort_fraction)) + 1
         return budget
@@ -201,7 +201,7 @@ class RoundDirector:
 
     def _start_round(self, world: World) -> None:
         self.round_number += 1
-        self.pending = self.config.round_total(self.round_number)
+        self.pending = self.config.round_total(self.round_number, 1.5 if world.coop else 1)
         self.is_boss_round = self.config.is_boss_round(self.round_number)
         self._boss_pending = self.is_boss_round  # o boss é o primeiro a aparecer
         self._prismatic_pending = self.round_number % self.config.prismatic_every == 0
@@ -223,7 +223,7 @@ class RoundDirector:
             return
         world.spawn_enemy(
             definition, position, jitter=0,
-            health_multiplier=(cfg.boss_health_multiplier(n) if is_boss else
+            health_multiplier=(1.5 if world.coop else 1) * (cfg.boss_health_multiplier(n) if is_boss else
                                cfg.health_multiplier(n) *
                                (cfg.prismatic_health_multiplier if is_prismatic else
                                 cfg.elite_health_multiplier if is_elite else 1.0)),
@@ -252,12 +252,14 @@ class RoundDirector:
     def _pick_spawn_point(self, world: World, definition: EnemyDef) -> Vector2 | None:
         opening = self.round_number <= self.config.opening_rounds
         margin = (64 if opening else 96)+definition.radius
-        candidates = world.map.spawn_candidates(world.player.position,
+        center = world.team_center
+        live = world.live_players
+        candidates = world.map.spawn_candidates(center,
                                                 self.config.min_spawn_distance,
                                                 world.viewport, margin)
         def valid(points):
             return [point for point in points
-                    if point.distance_to(world.player.position) >= self.config.min_spawn_distance
+                    if all(point.distance_to(p.position) >= self.config.min_spawn_distance for p in live)
                     and world.can_spawn_at(point, definition.radius)]
         nearby = valid(candidates)
         if not nearby:
@@ -266,9 +268,9 @@ class RoundDirector:
         if not nearby:
             return None
         if opening:
-            direct = [point for point in nearby if world.line_of_sight(point, world.player.position)]
+            direct = [point for point in nearby if any(world.line_of_sight(point, p.position) for p in live)]
             nearby = direct or nearby
-        closest = min(point.distance_to(world.player.position) for point in nearby)
+        closest = min(point.distance_to(center) for point in nearby)
         band = 120 if opening else 220
-        close = [point for point in nearby if point.distance_to(world.player.position) <= closest+band]
+        close = [point for point in nearby if point.distance_to(center) <= closest+band]
         return Vector2(world.rng.choice(close))

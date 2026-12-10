@@ -25,6 +25,7 @@ class Behavior:
     """Base com ganchos vazios; `level` é o número de acumulações do augment."""
 
     kind = "behavior"
+    player_index = 0
 
     def __init__(self, level: int) -> None:
         self.level = level
@@ -103,12 +104,12 @@ class ChainReaction(Behavior):
                 weapon_name: str | None = None) -> None:
         if depth >= self.MAX_DEPTH:
             return
-        radius = self.radius * (1 + world.player.modifiers.blast_radius_bonus)
+        radius = self.radius * (1 + world.players[self.player_index].modifiers.blast_radius_bonus)
         world.add_fx("explosion", enemy.position, radius, 0.35)
         for target in world.enemies_near(enemy.position, radius):
             if target is not enemy:
                 world.damage_enemy(target, self.damage, chain_depth=depth + 1,
-                                   weapon_name=weapon_name)
+                                   weapon_name=weapon_name, player_index=self.player_index)
 
 
 class Orbitals(Behavior):
@@ -141,15 +142,15 @@ class Orbitals(Behavior):
     def update(self, world: World, dt: float) -> None:
         self.angle = (self.angle + self.ANGULAR_SPEED * dt) % (2 * math.pi)
         self._cooldowns = {k: v - dt for k, v in self._cooldowns.items() if v - dt > 0}
-        for position in self.positions(world.player.position):
+        for position in self.positions(world.players[self.player_index].position):
             for enemy in world.enemies_near(position, self.BODY_RADIUS):
                 if enemy.id not in self._cooldowns:
                     self._cooldowns[enemy.id] = self.HIT_COOLDOWN
-                    world.damage_enemy(enemy, self.DAMAGE)
+                    world.damage_enemy(enemy, self.DAMAGE, player_index=self.player_index)
 
     def bodies(self, world: World) -> list[Body]:
         return [
-            Body(p, self.BODY_RADIUS, self.COLOR) for p in self.positions(world.player.position)
+            Body(p, self.BODY_RADIUS, self.COLOR) for p in self.positions(world.players[self.player_index].position)
         ]
 
 

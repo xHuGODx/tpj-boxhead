@@ -56,6 +56,8 @@ class App:
         self._profile_notice = loaded.detail if loaded.status in _WARN_STATUSES else None
         self._selected_map = "arena"
         self._selected_weapon = "Pistol"
+        self._partner_weapon = "Pistol"
+        self._coop = False
         self._pending_results: dict[str, RunResult] = {}
         self._active_world: World | None = None  # partida em curso, ainda por creditar
 
@@ -117,6 +119,7 @@ class App:
             self._to_map_select,
             self.stop,
             on_shop=self._to_shop,
+            on_coop=lambda: self._to_map_select(coop=True),
             on_encyclopedia=self._to_encyclopedia,
             on_dev_arena=self._to_dev_arena,
             balance=self.profile.balance,
@@ -155,17 +158,32 @@ class App:
             )
         )
 
-    def _to_map_select(self) -> None:
+    def _to_map_select(self, *, coop: bool = False) -> None:
+        self._coop = coop
         assert self._machine is not None
         self._machine.change(MapSelectState(
             self._select_map, self._to_menu, self._selected_map,
             owned_weapons(self.profile), self._selected_weapon, self._select_weapon,
+            partner_weapon=self._partner_weapon if coop else None,
+            on_partner_weapon=self._select_partner_weapon,
         ))
 
     def _select_weapon(self, weapon: str) -> None:
         if weapon not in owned_weapons(self.profile):
             raise ValueError("weapon not owned")
         self._selected_weapon = weapon
+
+    def _select_partner_weapon(self, weapon: str) -> None:
+        if weapon not in owned_weapons(self.profile):
+            raise ValueError("weapon not owned")
+        self._partner_weapon = weapon
+
+    def _make_player(self, position, weapon_name: str) -> Player:
+        return Player(
+            position=pygame.Vector2(position),
+            owned_weapons=owned_weapons(self.profile),
+            weapon_slot=next(i for i, weapon in enumerate(WEAPONS) if weapon.name == weapon_name),
+        )
 
     def _select_map(self, map_id: str) -> None:
         if map_id not in MAPS:
@@ -178,18 +196,19 @@ class App:
         self._events.clear()
         self._events.clear_subscribers()
         assert self._machine is not None
+        definition = MAPS[self._selected_map]
+        partner = None
+        if self._coop:
+            position = definition.player_start + pygame.Vector2(definition.partner_start_offset)
+            partner = self._make_player(position, self._partner_weapon)
         world = World(
-            map=MAPS[self._selected_map],
+            map=definition,
             viewport=self.config.window_size,
             events=self._events,
             rng=random.Random(self.config.seed),
             base_modifiers=profile_modifiers(self.profile),
-            player=Player(
-                position=pygame.Vector2(MAPS[self._selected_map].player_start),
-                owned_weapons=owned_weapons(self.profile),
-                weapon_slot=next(i for i, weapon in enumerate(WEAPONS)
-                                 if weapon.name == self._selected_weapon),
-            ),
+            player=self._make_player(definition.player_start, self._selected_weapon),
+            partner=partner,
         )
         self._active_world = world
         playing = PlayingState(
@@ -222,26 +241,27 @@ class App:
         """
         assert self._machine is not None
         world = playing.world
-        while world.progression.pending_choices > 0:
-            offer = world.draw_offer()
+        while (player_index := world.choice_player) is not None:
+            offer = world.draw_offer(player_index=player_index)
             if offer.choices:
                 self._machine.change(
                     AugmentSelectState(
                         playing,
                         world,
                         offer,
-                        on_choose=lambda augment: self._augment_chosen(playing, augment),
+                        on_choose=lambda augment, index=player_index: self._augment_chosen(playing, augment, index),
+                        player_index=player_index,
                         on_pause=self._pause,
                     )
                 )
                 return
-            world.progression.consume_choice()
-            world.clear_offer()
+            world.runners[player_index].progression.consume_choice()
+            world.clear_offer(player_index)
         if self._machine.current is not playing:
             self._machine.change(playing)
 
-    def _augment_chosen(self, playing: PlayingState, augment) -> None:
-        playing.world.choose_augment(augment)
+    def _augment_chosen(self, playing: PlayingState, augment, player_index: int = 0) -> None:
+        playing.world.choose_augment(augment, player_index)
         self._next_selection_or_resume(playing)
 
     def _game_over(self, world: World) -> None:
@@ -254,6 +274,7 @@ class App:
                 on_menu=self._to_menu,
                 balance=self.profile.balance,
                 notice=self._profile_notice,
+                team_levels=tuple(r.progression.level for r in world.runners) if world.coop else (),
             )
         )
 

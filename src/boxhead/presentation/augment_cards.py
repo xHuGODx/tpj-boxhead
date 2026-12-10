@@ -95,9 +95,10 @@ class AugmentCards:
         pygame.draw.line(self._canvas,(*color,100),(rect.centerx+16,y),(rect.right-65,y),2)
         self._diamond((rect.centerx,y),color,6)
 
-    def _header(self, world, offer, compact):
+    def _header(self, world, compact, player_index):
+        progression = world.runners[player_index].progression
         center=SIZE[0]//2
-        choice = world.progression.next_choice
+        choice = progression.next_choice
         round_reward = choice is not None and choice.weapon is not None
         points=[(center-264,42),(center+264,42),(center+264,62),(center+290,90),
                 (center+264,118),(center+264,136),(center-264,136),(center-264,118),
@@ -107,7 +108,7 @@ class AugmentCards:
         pygame.draw.polygon(self._canvas,(43,22,61),points)
         pygame.draw.polygon(self._canvas,(236,169,38),points,5)
         title = (f"ROUND {choice.round_number}" if round_reward
-                 else f"LEVEL {choice.level if choice else world.progression.level}")
+                 else f"LEVEL {choice.level if choice else progression.level}")
         if choice and choice.prismatic_source:
             title = "PRISMATIC REWARD"
         self._text(title,(center,58 if compact else 88),64 if compact else 76,bold=True)
@@ -116,15 +117,17 @@ class AugmentCards:
         subtitle = f"{choice.weapon} round reward" if round_reward else "Choose an augment"
         if choice and choice.prismatic_source:
             subtitle = f"{choice.prismatic_source} reward"
+        if world.coop:
+            subtitle = f"P{player_index+1} · {subtitle}"
         self._text(subtitle,(center,131 if compact else 181),44,bold=True)
         pygame.draw.line(self._canvas,(175,113,38),(center-310,131 if compact else 181),(center-215,131 if compact else 181),3)
         pygame.draw.line(self._canvas,(175,113,38),(center+215,131 if compact else 181),(center+310,131 if compact else 181),3)
-        queued=world.progression.pending_choices-1
+        queued=progression.pending_choices-1
         if queued > 0:
             noun = "choice" if queued == 1 else "choices"
             self._text(f"{queued} more {noun} after this",(center,155 if compact else 218),27,(184,178,194))
 
-    def _card(self, world, augment, rect, index, selected):
+    def _card(self, inventory, augment, rect, index, selected):
         color=COLORS[augment.rarity]
         if selected:
             # Contornos translúcidos dão destaque sem alterar a textura do pack.
@@ -162,21 +165,20 @@ class AugmentCards:
         pygame.draw.rect(self._canvas,(77,49,65),effect,1,border_radius=14)
         self._paragraph(augment.description,effect.inflate(-24,-14),42,True)
         self._divider(rect,rect.y+434,color)
-        have=world.inventory.stacks(augment.id)
-        choice = world.progression.next_choice
+        have=inventory.stacks(augment.id)
         limit = "unlimited"
         self._paragraph(f"Stacks: {have} -> {have+1} ({limit})",
                         pygame.Rect(rect.x+40,rect.y+452,rect.width-80,38),30,color=(200,190,189))
 
-    def draw(self, surface, world, offer, cursor, locked):
+    def draw(self, surface, world, offer, cursor, locked, player_index=0):
         scale,(x,y),height=self._transform(surface.get_size())
         if self._canvas.get_height() != height:
             self._canvas=pygame.Surface((SIZE[0],height),pygame.SRCALPHA)
         compact=height == 815
         self._canvas.fill((0,0,0,0))
-        self._header(world,offer,compact)
+        self._header(world, compact, player_index)
         for index,(augment,rect) in enumerate(zip(offer.choices,self._logical_rects(len(offer.choices),compact),strict=True)):
-            self._card(world,augment,rect,index,index==cursor)
+            self._card(world.runners[player_index].inventory,augment,rect,index,index==cursor)
         self._text("WASD navigate · SPACE choose · 1/2/3 or click · ESC pause",
                    (SIZE[0]//2,785 if compact else 900),32,
                    (155,150,160) if locked else (207,196,190))
