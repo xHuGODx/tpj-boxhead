@@ -15,6 +15,9 @@ COMBAT_SOUNDS = {
     "boss_burst": (.56, 900, .14),
     "red_fireball": (.38, 700, .07),
     "zombie_swing": (.23, 380, .09),
+    "shot_pistol": (.35, 750, .035),
+    "shot_shotgun": (.44, 900, .035),
+    "shot_smg": (.28, 700, .035),
 }
 STEP_STRIDE = 63.0
 MAX_STEP_DELTA = 120.0

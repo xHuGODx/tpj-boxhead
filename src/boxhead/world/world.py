@@ -325,6 +325,7 @@ class World:
         runner = self.runners[player_index]
         p = runner.player
         origin = p.position + p.orientation * (p.radius + MUZZLE_GAP)
+        self._emit_sound(f"shot_{weapon.name.lower()}", origin)
         half_cone = weapon.spread_degrees / 2
         count = weapon.pellets * p.modifiers.projectile_count
         templates = []
