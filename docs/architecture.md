@@ -50,6 +50,28 @@ flowchart TD
   no convidado, com os dados de que a vista precisa. O ecrã trata do input, das
   cartas e do desenho.
 
+## Como defender a estrutura
+
+As pastas dentro de `game/` seguem as funcionalidades. Quem mexe numa arma encontra
+no mesmo sítio a definição, o estado das munições e o código do disparo. A separação
+entre `game/`, `screens/`, `rendering/` e `network/` acompanha motivos diferentes
+para mudar. Trocar uma tecla é uma alteração de input. Mudar a cadência é uma
+alteração de combate. Mudar o aspeto do tiro é uma alteração visual.
+
+| Decisão | Justificação que se consegue mostrar no código |
+| --- | --- |
+| **Baixo acoplamento entre ecrãs e simulação** | `PlayingState.update` e `HostMatch.advance` chamam `Match.step`. O host pode avançar a partida sem criar um ecrã. O convidado recebe `ReplicaMatch`, que fornece à `MatchView` os dados para desenhar. |
+| **Coesão e responsabilidade no `Arsenal`** | Seleção, desbloqueios, munições e cooldowns são estado das armas daquele jogador. `WeaponDef` tem os valores base partilhados. Dois jogadores com a mesma pistola podem disparar em instantes diferentes porque cada um tem o seu `Arsenal`. |
+| **Colisões partilhadas** | `game/collisions/geometry.py` calcula contactos entre formas. `terrain.py` aplica essa geometria ao mapa. Navegação e movimento consultam o mesmo terreno, e os projéteis reutilizam as consultas de impacto com obstáculos. |
+| **Máquinas de estados com ciclos próprios** | `StateMachine` controla a aplicação, da partida à pausa. `Enemy.change_state` controla as transições de um inimigo, da perseguição ao ataque e à recuperação. Um exemplo mostra quem recebe input. O outro mostra como muda o comportamento de uma entidade ao longo de um ataque. |
+| **Partida como coordenadora** | `Match` define a ordem do tick e coordena as regras que interagem no mesmo instante. Armas, inimigos e rondas conservam as suas regras nos próprios módulos. Manter a sequência num ponto ajuda a seguir o que acontece quando o último inimigo morre e há uma recompensa de ronda. |
+
+Para uma demonstração curta, sigam a tecla Espaço desde `screens/controls.py`
+até `Match.step`. Mostrem onde o `Arsenal` valida a cadência e consome munição.
+Depois abram `HostMatch.advance` para mostrar que a mesma simulação recebe os
+comandos dos dois jogadores. A mudança de ecrã ao pausar dá um exemplo visível
+da FSM da aplicação.
+
 ## Relação com a cadeira
 
 Foram consultados os PDFs locais: `Presentation3` (OOP), `Presentation4 - Patterns`,
