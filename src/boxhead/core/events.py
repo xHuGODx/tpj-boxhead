@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from boxhead.world.result import RunResult
+    from boxhead.game.result import RunResult
 
 
 @dataclass(frozen=True)

@@ -5,16 +5,16 @@ from types import SimpleNamespace
 
 from pygame import Rect, Vector2
 
-from boxhead.world.attributes import Modifiers, WeaponModifiers
-from boxhead.world.augments import AUGMENTS_BY_ID
-from boxhead.world.enemy import BASIC, BOSS, RAGE_BASIC, RED
-from boxhead.world.fx import Body, Fx
-from boxhead.world.loot import AmmoPickup
-from boxhead.world.map import DecorationDef, ObstacleDef
-from boxhead.world.progression import AugmentChoice
-from boxhead.world.projectile import Projectile
-from boxhead.world.rounds import Phase
-from boxhead.world.sound import SoundCue
+from boxhead.game.augments.attributes import Modifiers, WeaponModifiers
+from boxhead.game.augments.rules import AUGMENTS_BY_ID
+from boxhead.game.enemies.enemy import BASIC, BOSS, RAGE_BASIC, RED
+from boxhead.game.effects import Body, Fx
+from boxhead.game.loot import AmmoPickup
+from boxhead.game.maps.definitions import DecorationDef, ObstacleDef
+from boxhead.game.progression import AugmentChoice
+from boxhead.game.weapons.projectile import Projectile
+from boxhead.game.rounds import Phase
+from boxhead.game.sound import SoundCue
 
 ENEMIES = {definition.name: definition for definition in (BASIC, BOSS, RAGE_BASIC, RED)}
 SHOT_SPRITES = (
@@ -70,7 +70,7 @@ def snapshot(world, animations, offer, paused):
 
 
 def apply_snapshot(world, data):
-    """Update a render-only World using catalog keys and primitive fields."""
+    """Update a render-only Match using catalog keys and primitive fields."""
     world.elapsed = data["elapsed"]
     director = world.director
     n, phase, seconds, pending, boss = data["round"]

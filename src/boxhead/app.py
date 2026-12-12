@@ -7,28 +7,28 @@ from copy import deepcopy
 import pygame
 
 from boxhead.config import AppConfig
-from boxhead.core.catalog import catalog
+from boxhead.rendering.catalog import catalog
 from boxhead.core.events import EventQueue
 from boxhead.core.state import State, StateMachine
-from boxhead.presentation.audio import start_background_music
-from boxhead.presentation.display import Display
+from boxhead.audio import start_background_music
+from boxhead.rendering.display import Display
 from boxhead.profile import LoadStatus, Profile, ProfileStore, default_profile_path
 from boxhead.shop import profile_modifiers, purchase, owned_weapons, refund_legacy_weapon_upgrades
-from boxhead.states.augment_select import AugmentSelectState
-from boxhead.states.game_over import GameOverState
-from boxhead.states.menu import MenuState
-from boxhead.states.network_coop import NetworkCoopState
-from boxhead.states.map_select import MapSelectState
-from boxhead.world.map import MAPS
-from boxhead.states.paused import PausedState
-from boxhead.states.playing import PlayingState
-from boxhead.states.shop import ShopState
-from boxhead.states.encyclopedia import EncyclopediaState
-from boxhead.states.dev_arena import DevArenaState
-from boxhead.world.result import RunReason, RunResult
-from boxhead.world.world import World
-from boxhead.world.player import Player
-from boxhead.world.weapons import WEAPONS
+from boxhead.screens.augment_select import AugmentSelectState
+from boxhead.screens.game_over import GameOverState
+from boxhead.screens.menu import MenuState
+from boxhead.screens.network_coop import NetworkCoopState
+from boxhead.screens.map_select import MapSelectState
+from boxhead.game.maps.definitions import MAPS
+from boxhead.screens.paused import PausedState
+from boxhead.screens.playing import PlayingState
+from boxhead.screens.shop import ShopState
+from boxhead.screens.encyclopedia import EncyclopediaState
+from boxhead.screens.dev_arena import DevArenaState
+from boxhead.game.result import RunReason, RunResult
+from boxhead.game.match import Match
+from boxhead.game.player import Player
+from boxhead.game.weapons.definitions import WEAPONS
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ class App:
         self._selected_map = "arena"
         self._selected_weapon = "Pistol"
         self._pending_results: dict[str, RunResult] = {}
-        self._active_world: World | None = None  # partida em curso, ainda por creditar
+        self._active_world: Match | None = None  # partida em curso, ainda por creditar
 
     def stop(self) -> None:
         self._running = False
@@ -92,7 +92,7 @@ class App:
             del self._pending_results[run_id]
         self._profile_notice = None
 
-    def _finish_run(self, world: World | None = None, reason: RunReason = "quit") -> RunResult | None:
+    def _finish_run(self, world: Match | None = None, reason: RunReason = "quit") -> RunResult | None:
         world = world if world is not None else self._active_world
         if world is None:
             return None
@@ -201,7 +201,7 @@ class App:
         self._events.clear_subscribers()
         assert self._machine is not None
         definition = MAPS[self._selected_map]
-        world = World(
+        world = Match(
             map=definition,
             viewport=self.config.window_size,
             events=self._events,
@@ -263,7 +263,7 @@ class App:
         playing.world.choose_augment(augment, player_index)
         self._next_selection_or_resume(playing)
 
-    def _game_over(self, world: World) -> None:
+    def _game_over(self, world: Match) -> None:
         assert self._machine is not None
         result = self._finish_run(world, "death")
         self._machine.change(

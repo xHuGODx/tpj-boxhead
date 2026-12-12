@@ -3,8 +3,8 @@ os.environ.setdefault('SDL_VIDEODRIVER','dummy')
 os.environ.setdefault('SDL_AUDIODRIVER','dummy')
 import unittest
 import pygame
-from boxhead.core.spritesheet import cut_grid
-from boxhead.core.catalog import SpriteCatalog
+from boxhead.rendering.spritesheet import cut_grid
+from boxhead.rendering.catalog import SpriteCatalog
 
 
 class SpriteCropTests(unittest.TestCase):

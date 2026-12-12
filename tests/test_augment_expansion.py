@@ -13,23 +13,23 @@ import pygame
 from pygame import Rect, Vector2
 
 from boxhead.core.events import EventQueue, PlayerDied
-from boxhead.presentation.icons import augment_icon, shop_icon
+from boxhead.rendering.icons import augment_icon, shop_icon
 from boxhead.profile import Profile, ProfileStore
 from boxhead.shop import UPGRADES, PurchaseResult, purchase, profile_modifiers
-from boxhead.world.attributes import Modifiers
-from boxhead.world.augments import AUGMENTS, AUGMENTS_BY_ID, Offer, Rarity
-from boxhead.world.enemy import BASIC
-from boxhead.world.map import ARENA, ObstacleDef
-from boxhead.world.player import Player
-from boxhead.world.projectile import Projectile
-from boxhead.world.weapons import WEAPONS
-from boxhead.world.world import World
+from boxhead.game.augments.attributes import Modifiers
+from boxhead.game.augments.rules import AUGMENTS, AUGMENTS_BY_ID, Offer, Rarity
+from boxhead.game.enemies.enemy import BASIC
+from boxhead.game.maps.definitions import ARENA, ObstacleDef
+from boxhead.game.player import Player
+from boxhead.game.weapons.projectile import Projectile
+from boxhead.game.weapons.definitions import WEAPONS
+from boxhead.game.match import Match
 
 
 def world(mods=None, weapon="Pistol", obstacles=()):
     definition = replace(ARENA, obstacles=obstacles, player_start=Vector2())
     slot = next(i for i, w in enumerate(WEAPONS) if w.name == weapon)
-    return World(map=definition, player=Player(owned_weapons=(weapon,), weapon_slot=slot),
+    return Match(map=definition, player=Player(owned_weapons=(weapon,), weapon_slot=slot),
                  base_modifiers=mods, rounds=None, rng=random.Random(7))
 
 
@@ -165,10 +165,10 @@ class ExpansionTests(unittest.TestCase):
             self.assertAlmostEqual(m.blast_radius_bonus,.5)
 
     def test_every_icon_and_screen(self):
-        from boxhead.states.playing import PlayingState
-        from boxhead.states.shop import ShopState
-        from boxhead.presentation.augment_cards import AugmentCards
-        from boxhead.core.catalog import catalog
+        from boxhead.screens.playing import PlayingState
+        from boxhead.screens.shop import ShopState
+        from boxhead.rendering.augment_cards import AugmentCards
+        from boxhead.rendering.catalog import catalog
         screen=pygame.display.get_surface()
         w=world(); state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
         state.enter(); state.update(.01); state.draw(screen)
@@ -203,7 +203,7 @@ class ExpansionTests(unittest.TestCase):
         self.assertEqual(w.combat.rhythm_hits,2)
 
     def test_blast_bloom_excludes_environment_and_empty_frames_bank_nothing(self):
-        from boxhead.world.behaviors import ChainReaction
+        from boxhead.game.augments.behaviors import ChainReaction
         w=world(Modifiers(blast_radius_bonus=.5))
         enemy=w.spawn_enemy(BASIC,Vector2(500,0),jitter=0)
         ChainReaction(1).on_kill(w,enemy,0)
@@ -252,9 +252,9 @@ class ExpansionTests(unittest.TestCase):
         self.assertEqual(w.fx[-1].radius,150)
 
     def test_pause_build_is_readonly_scrolls_and_restores_nested_selection(self):
-        from boxhead.states.playing import PlayingState
-        from boxhead.states.paused import PausedState
-        from boxhead.states.augment_select import AugmentSelectState
+        from boxhead.screens.playing import PlayingState
+        from boxhead.screens.paused import PausedState
+        from boxhead.screens.augment_select import AugmentSelectState
         w=world(Modifiers(crit_chance=.6,last_spark=1))
         for a in AUGMENTS:
             if w.inventory.is_eligible(a,['Pistol']):
@@ -285,9 +285,9 @@ class ExpansionTests(unittest.TestCase):
         p=PausedState(e,lambda s:None,lambda:None);p.enter();p.draw(pygame.Surface((1100,700)))
 
     def test_encyclopedia_catalog_search_navigation_and_readonly_profile(self):
-        from boxhead.states.encyclopedia import EncyclopediaState
-        from boxhead.states.menu import MenuState
-        from boxhead.presentation.encyclopedia import CATEGORIES
+        from boxhead.screens.encyclopedia import EncyclopediaState
+        from boxhead.screens.menu import MenuState
+        from boxhead.rendering.encyclopedia import CATEGORIES
         calls=[];profile=Profile(balance=1234,upgrades={'weapon_smg':1})
         before=profile.to_dict()
         menu=MenuState(lambda:None,lambda:None,on_encyclopedia=lambda:calls.append('archive'))

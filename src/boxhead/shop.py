@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from enum import Enum
 
 from boxhead.profile import Profile, ProfileStore
-from boxhead.world.attributes import Modifiers
-from boxhead.world.augments import (
+from boxhead.game.augments.attributes import Modifiers
+from boxhead.game.augments.rules import (
     Effect, MaxHealth, MoveSpeed, XpGain, Regeneration, AttackDamage, AttackSpeed,
     StatBonus,
 )

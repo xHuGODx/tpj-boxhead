@@ -4,7 +4,7 @@ os.environ.setdefault('SDL_VIDEODRIVER','dummy')
 os.environ.setdefault('SDL_AUDIODRIVER','dummy')
 from pathlib import Path
 import pygame
-from boxhead.core.catalog import catalog
+from boxhead.rendering.catalog import catalog
 
 pygame.init();pygame.display.set_mode((1,1))
 cat=catalog();out=Path('build/sprite-audit');out.mkdir(parents=True,exist_ok=True)

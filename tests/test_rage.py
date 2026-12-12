@@ -7,15 +7,15 @@ import pygame
 from pygame import Rect,Vector2
 
 from boxhead.core.events import EnemyKilled
-from boxhead.world.enemy import BASIC,RED,BOSS,RAGE_BASIC,RangedAttackState
-from boxhead.world.map import ARENA,ObstacleDef
-from boxhead.world.player import SPEED
-from boxhead.world.projectile import Projectile
-from boxhead.world.world import World
+from boxhead.game.enemies.enemy import BASIC,RED,BOSS,RAGE_BASIC,RangedAttackState
+from boxhead.game.maps.definitions import ARENA,ObstacleDef
+from boxhead.game.player import SPEED
+from boxhead.game.weapons.projectile import Projectile
+from boxhead.game.match import Match
 
 
 def world(obstacles=()):
-    return World(map=replace(ARENA,obstacles=obstacles,player_start=Vector2()),rounds=None)
+    return Match(map=replace(ARENA,obstacles=obstacles,player_start=Vector2()),rounds=None)
 
 
 def red_shot(start=(50,0)):
@@ -98,7 +98,7 @@ class RageTests(unittest.TestCase):
         self.assertFalse(target.is_empowered);self.assertTrue(p.alive)
 
     def test_sprite_swap_and_combined_tags_render(self):
-        from boxhead.states.playing import PlayingState
+        from boxhead.screens.playing import PlayingState
         w=world();e=w.spawn_enemy(BASIC,w.player.position+Vector2(120,0),jitter=0,is_elite=True)
         state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
         state.enter();state.update(.01)

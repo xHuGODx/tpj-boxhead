@@ -9,7 +9,7 @@ from pathlib import Path
 import pygame
 from pygame import Vector2
 
-from boxhead.world.training import TrainingWorld
+from boxhead.game.training import TrainingWorld
 
 
 class TrainingTests(unittest.TestCase):
@@ -103,7 +103,7 @@ class TrainingTests(unittest.TestCase):
         w.stop_listening()
 
     def test_editor_controls_pause_simulation_and_render(self):
-        from boxhead.states.dev_arena import DevArenaState
+        from boxhead.screens.dev_arena import DevArenaState
         state = DevArenaState(None, lambda s: None, lambda: None)
         state.enter()
         state.query = 'Split Chamber'
@@ -129,7 +129,7 @@ class TrainingTests(unittest.TestCase):
         from boxhead.app import App
         from boxhead.config import AppConfig
         from boxhead.core.state import StateMachine
-        from boxhead.states.dev_arena import DevArenaState
+        from boxhead.screens.dev_arena import DevArenaState
         with tempfile.TemporaryDirectory() as folder:
             app = App(AppConfig(profile_path=Path(folder)/'profile.json'))
             app.profile.balance = 123

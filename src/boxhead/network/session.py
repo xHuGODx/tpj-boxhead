@@ -6,15 +6,15 @@ from time import monotonic
 
 from pygame import Vector2
 
-from boxhead.core.assets import ASSETS_ROOT
+from boxhead.rendering.assets import ASSETS_ROOT
 from boxhead.profile import Profile
 from boxhead.shop import UPGRADES, UPGRADES_BY_ID, owned_weapons, profile_modifiers
-from boxhead.world.augments import AUGMENTS
-from boxhead.world.map import MAPS
-from boxhead.world.rounds import DEFAULT_ROUNDS
-from boxhead.world.player import Player
-from boxhead.world.weapons import WEAPONS
-from boxhead.world.world import World
+from boxhead.game.augments.rules import AUGMENTS
+from boxhead.game.maps.definitions import MAPS
+from boxhead.game.rounds import DEFAULT_ROUNDS
+from boxhead.game.player import Player
+from boxhead.game.weapons.definitions import WEAPONS
+from boxhead.game.match import Match
 from boxhead.network.replication import snapshot
 from boxhead.network.transport import ConnectionLost
 
@@ -54,7 +54,7 @@ def make_world(map_id, weapons, profiles, viewport, seed=None):
     players = [Player(position=Vector2(point), owned_weapons=owned_weapons(profile),
                       weapon_slot=next(i for i, item in enumerate(WEAPONS) if item.name == weapon))
                for point, profile, weapon in zip(starts, profiles, weapons, strict=True)]
-    return World(map=definition, player=players[0], partner=players[1],
+    return Match(map=definition, player=players[0], partner=players[1],
                  base_modifiers=profile_modifiers(profiles[0]),
                  partner_modifiers=profile_modifiers(profiles[1]),
                  viewport=viewport, rng=Random(seed))
