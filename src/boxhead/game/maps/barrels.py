@@ -23,7 +23,8 @@ class Barrels:
     def damage_entries(self):
         return self._damage.items()
 
-    def max_health(self, director, coop: bool) -> float:
+    @staticmethod
+    def max_health(director, coop: bool) -> float:
         multiplier = (director.config.health_multiplier(max(1, director.round_number))
                       if director is not None else 1.0)
         return BASIC.max_health * multiplier * (1.5 if coop else 1)

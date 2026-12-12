@@ -142,6 +142,11 @@ class Match:
         return self.map.bounds
 
     @property
+    def burning_enemy_ids(self) -> set[int]:
+        return {burn.enemy.id for runner in self.runners
+                for burn in runner.combat.burns.values() if burn.enemy.alive}
+
+    @property
     def alive_enemy_count(self) -> int:
         return sum(1 for e in self.enemies if e.alive)
 

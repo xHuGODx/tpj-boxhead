@@ -4,6 +4,7 @@ from time import monotonic
 import pygame
 
 from boxhead.core.state import State
+from boxhead.network.replica import ReplicaMatch
 from boxhead.network.replication import SnapshotMotion
 from boxhead.network.session import HostMatch, NEUTRAL, checked_loadout, content_signature, make_world, upgrade_levels
 from boxhead.network.transport import (
@@ -142,11 +143,14 @@ class NetworkCoopState(State):
         self.load_deadline = monotonic() + 10
         self._send("snapshot", self.match.capture(), replaceable=True)
 
-    def _create_match(self, map_id, weapons, profiles):
+    def _create_match(self, map_id, weapons, profiles, *, run_id=None):
         if self.world and self.host:
             self.world.stop_listening()
-        self.world = make_world(map_id, weapons, profiles, self.viewport, self.seed)
-        self.match = HostMatch(self.world) if self.host else None
+        if self.host:
+            self.world = make_world(map_id, weapons, profiles, self.viewport, self.seed)
+            self.match = HostMatch(self.world)
+        else:
+            self.world = ReplicaMatch(MAPS[map_id], weapons, run_id)
         self.view = MatchView(self.world, self.viewport, player_index=self.index)
         self.view.prepare()
         self.offer, self.paused = None, set()
@@ -213,15 +217,13 @@ class NetworkCoopState(State):
         elif kind == "start" and self.phase == "lobby":
             weapons = data["weapons"]
             profiles = tuple(checked_loadout(w, u) for w, u in zip(weapons, data["upgrades"], strict=True))
-            self._create_match(data["map"], weapons, profiles)
-            self.world.run_id = data["id"]
+            self._create_match(data["map"], weapons, profiles, run_id=data["id"])
             self._send("loaded", {"run": self.world.run_id})
         elif kind == "snapshot" and self.phase in ("match", "result"):
             if self.phase == "result":
                 return
             self.animations = self.motion.apply(self.world, data)
             self.received_snapshot = True
-            self.view.replicated_burning = set(data["burning"])
             self._update_overlay(data["offer"], set(data["paused"]))
         elif kind == "result" and self.phase == "match":
             if data["id"] != self.world.run_id:

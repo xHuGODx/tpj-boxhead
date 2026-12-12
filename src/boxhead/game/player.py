@@ -22,8 +22,55 @@ BASE_ATTACK_DAMAGE = 100.0
 BASE_ATTACK_SPEED = 1.0
 
 
+class PlayerMetrics:
+    """Derived stats shared by the authoritative player and its network read model."""
+
+    modifiers: Modifiers
+    health: float
+    temporary_move: float
+    temporary_as: float
+    revivals_used: int
+
+    @property
+    def attack_damage(self) -> float:
+        return (BASE_ATTACK_DAMAGE + self.modifiers.attack_damage_bonus) * (1 + .15 * self.modifiers.siege_stacks)
+
+    @property
+    def attack_speed(self) -> float:
+        movement = self.modifiers.speed_multiplier - 1 + self.temporary_move
+        conversion = .5 * movement if self.modifiers.slipstream_feed else 0
+        return BASE_ATTACK_SPEED + self.modifiers.attack_speed_bonus + self.temporary_as + conversion
+
+    @property
+    def size_multiplier(self) -> float:
+        return 1 + .05 * self.modifiers.siege_stacks
+
+    @property
+    def crit_multiplier(self) -> float:
+        return 2 + self.modifiers.crit_damage_bonus + .5 * max(0, self.modifiers.crit_chance - 1)
+
+    @property
+    def revivals_left(self) -> int:
+        return max(0, self.modifiers.last_spark - self.revivals_used)
+
+    @property
+    def radius(self) -> float:
+        return RADIUS * self.size_multiplier
+
+    @property
+    def max_health(self) -> float:
+        return (MAX_HEALTH + self.modifiers.max_health_bonus) * (1 + .30 * self.modifiers.siege_stacks)
+
+    @property
+    def speed(self) -> float:
+        return SPEED * max(0.1, self.modifiers.speed_multiplier + self.temporary_move)
+
+    @property
+    def alive(self) -> bool:
+        return self.health > 0
+
 @dataclass
-class Player:
+class Player(PlayerMetrics):
     position: Vector2 = field(default_factory=lambda: Vector2(0, 0))
     orientation: Vector2 = field(default_factory=lambda: Vector2(0, 1))
     health: float = MAX_HEALTH
@@ -48,28 +95,6 @@ class Player:
     def selected_slot(self) -> int:
         return self.arsenal.selected_slot
 
-    @property
-    def attack_damage(self) -> float:
-        return (BASE_ATTACK_DAMAGE + self.modifiers.attack_damage_bonus) * (1 + .15 * self.modifiers.siege_stacks)
-
-    @property
-    def attack_speed(self) -> float:
-        movement = self.modifiers.speed_multiplier - 1 + self.temporary_move
-        conversion = .5 * movement if self.modifiers.slipstream_feed else 0
-        return BASE_ATTACK_SPEED + self.modifiers.attack_speed_bonus + self.temporary_as + conversion
-
-    @property
-    def size_multiplier(self) -> float:
-        return 1 + .05 * self.modifiers.siege_stacks
-
-    @property
-    def crit_multiplier(self) -> float:
-        return 2 + self.modifiers.crit_damage_bonus + .5 * max(0, self.modifiers.crit_chance - 1)
-
-    @property
-    def revivals_left(self) -> int:
-        return max(0, self.modifiers.last_spark - self.revivals_used)
-
     def set_modifiers(self, modifiers: Modifiers) -> None:
         """Aplica novos modificadores (sempre calculados a partir da base da partida).
 
@@ -78,18 +103,6 @@ class Player:
         old_max = self.max_health
         self.modifiers = modifiers
         self.health = min(self.max_health, self.health + max(0.0, self.max_health - old_max))
-
-    @property
-    def radius(self) -> float:
-        return RADIUS * self.size_multiplier
-
-    @property
-    def max_health(self) -> float:
-        return (MAX_HEALTH + self.modifiers.max_health_bonus) * (1 + .30 * self.modifiers.siege_stacks)
-
-    @property
-    def speed(self) -> float:
-        return SPEED * max(0.1, self.modifiers.speed_multiplier + self.temporary_move)
 
     @property
     def weapon(self) -> WeaponDef:
@@ -109,10 +122,6 @@ class Player:
     @property
     def cooldown_ratio(self) -> float:
         return min(1.0, self.arsenal.remaining_cooldown() / self.weapon.cooldown)
-
-    @property
-    def alive(self) -> bool:
-        return self.health > 0
 
     def take_damage(self, amount: float) -> None:
         if self.alive:

@@ -1,7 +1,5 @@
 """Full render snapshots. Only the host advances combat or chooses rewards."""
-from collections import deque
 from dataclasses import asdict
-from types import SimpleNamespace
 
 from pygame import Rect, Vector2
 
@@ -12,7 +10,7 @@ from boxhead.game.effects import Body, Fx
 from boxhead.game.loot import AmmoPickup
 from boxhead.game.maps.definitions import DecorationDef, ObstacleDef
 from boxhead.game.progression import AugmentChoice
-from boxhead.game.weapons.projectile import Projectile
+from boxhead.network.replica import ReplicaEnemy, ReplicaMatch, ReplicaShot
 from boxhead.game.rounds import Phase
 from boxhead.game.sound import SoundCue
 
@@ -36,7 +34,7 @@ def snapshot(world, animations, offer, paused):
             "modifiers": asdict(p.modifiers),
             "temporary": [p.temporary_move, p.temporary_as, p.revivals_used],
             "progress": [prog.level, prog.xp, prog.total_xp],
-            "choices": [asdict(choice) for choice in prog._choices],
+            "choices": [asdict(choice) for choice in prog.choices],
             "build": [[a.id, n] for a, n in runner.inventory.owned()],
             "animation": animation,
         })
@@ -59,7 +57,7 @@ def snapshot(world, animations, offer, paused):
         "bodies": [[*b.position, b.radius, b.color] for b in world.bodies],
         "fx": [[f.kind, *f.position, f.radius, f.ttl, f.duration] for f in world.fx],
         "sounds": [[c.sequence, c.kind, *c.position, c.at] for c in world.sound_cues],
-        "burning": sorted({b.enemy.id for r in world.runners for b in r.combat.burns.values()}),
+        "burning": sorted(world.burning_enemy_ids),
         "bounds": list(world.map.bounds),
         "walls": [[*o.rect, o.sprite_index, o.circular] for o in world.map.obstacles],
         "deco": [[*d.position, d.sprite_index] for d in world.map.decorations],
@@ -69,8 +67,8 @@ def snapshot(world, animations, offer, paused):
     }
 
 
-def apply_snapshot(world, data):
-    """Update a render-only Match using catalog keys and primitive fields."""
+def apply_snapshot(world: ReplicaMatch, data):
+    """Decode wire data into the guest read model."""
     world.elapsed = data["elapsed"]
     director = world.director
     n, phase, seconds, pending, boss = data["round"]
@@ -85,39 +83,34 @@ def apply_snapshot(world, data):
         p.modifiers = Modifiers(**values)
         p.position, p.orientation = Vector2(state["position"]), Vector2(state["facing"])
         p.health = state["hp"]
-        p.arsenal._ammo[p.weapon.name] = state["ammo"]
+        p.ammo = state["ammo"]
         p.temporary_move, p.temporary_as, p.revivals_used = state["temporary"]
         prog.level, prog.xp, prog.total_xp = state["progress"]
-        prog._choices = deque(AugmentChoice(**choice) for choice in state["choices"])
-        runner.inventory._owned = {key: (AUGMENTS_BY_ID[key], count) for key, count in state["build"]}
+        prog.choices = tuple(AugmentChoice(**choice) for choice in state["choices"])
+        runner.inventory.stacks_by_id = {key: (AUGMENTS_BY_ID[key], count) for key, count in state["build"]}
     world.enemies, world.corpses = [], []
     for row in data["enemies"]:
         eid, name, x, y, dx, dy, hp, maximum, alive, visual, windup, elite, prismatic, empowered = row
         definition = ENEMIES[name]
-        enemy = SimpleNamespace(
-            id=eid, definition=definition, position=Vector2(x, y), orientation=Vector2(dx, dy),
-            health=hp, max_health=maximum, alive=alive, visual=visual, windup_progress=windup,
-            is_elite=elite, is_prismatic=prismatic, is_empowered=empowered,
-            radius=definition.radius, is_boss=definition.is_boss,
-        )
+        enemy = ReplicaEnemy(eid, definition, Vector2(x, y), Vector2(dx, dy),
+                             hp, maximum, alive, visual, windup, elite, prismatic, empowered)
         (world.enemies if alive else world.corpses).append(enemy)
-    world.projectiles = [Projectile(Vector2(x, y), Vector2(dx, dy), 0, radius, 0,
-                                    sprite_key=SHOT_SPRITES[sprite], critical=critical)
+    world.projectiles = [ReplicaShot(Vector2(x, y), Vector2(dx, dy), radius,
+                                     SHOT_SPRITES[sprite], critical)
                          for x, y, dx, dy, radius, sprite, critical in data["shots"]]
     world.ammo_drops.pickups = [AmmoPickup(Vector2(x, y), ttl) for x, y, ttl in data["pickups"]]
     world.bodies = [Body(Vector2(x, y), radius, color) for x, y, radius, color in data["bodies"]]
     world.fx = [Fx(kind, Vector2(x, y), radius, ttl, duration)
                 for kind, x, y, radius, ttl, duration in data["fx"]]
-    world.sound_cues.clear()
-    world.sound_cues.extend(SoundCue(seq, kind, Vector2(x, y), at)
-                            for seq, kind, x, y, at in data.get("sounds", ()))
+    world.sound_cues = [SoundCue(seq, kind, Vector2(x, y), at)
+                        for seq, kind, x, y, at in data.get("sounds", ())]
+    world.burning_enemy_ids = set(data["burning"])
     world.map.obstacles = tuple(ObstacleDef(Rect(x, y, w, h), sprite, circular)
                                 for x, y, w, h, sprite, circular in data["walls"])
     world.map.decorations = tuple(DecorationDef(Vector2(x, y), i) for x, y, i in data["deco"])
     if world.map.infinite:
         world.map.bounds = Rect(data["bounds"])
-        world.map.playable_bounds = world.map.bounds
-    world.barrels._damage = {(x, y, i): damage for x, y, i, damage in data["barrels"]}
+    world.barrel_damage = {(x, y, i): damage for x, y, i, damage in data["barrels"]}
     return [state["animation"] for state in data["players"]]
 
 

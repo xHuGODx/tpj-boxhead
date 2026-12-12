@@ -51,6 +51,10 @@ class Progression:
         self._events: EventQueue | None = None
 
     @property
+    def choices(self) -> tuple[AugmentChoice, ...]:
+        return tuple(self._choices)
+
+    @property
     def pending_choices(self) -> int:
         return len(self._choices)
 

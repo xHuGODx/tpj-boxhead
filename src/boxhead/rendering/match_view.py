@@ -34,7 +34,6 @@ class MatchView:
         self._camera = Camera(viewport, None if terrain.infinite else terrain.bounds)
         self._camera.snap(self._world.players[player_index].position)
         self.player_index = player_index
-        self.replicated_burning: set[int] = set()
         self._shooting_timers = [0.0] * len(self._world.players)
         self._active_anims: list[Animation] = []
         self._animators: dict[int, EnemyAnimator] = {}
@@ -169,10 +168,7 @@ class MatchView:
                 )
 
         self._draw_ammo_pickups(surface, top_left, bottom_right)
-        self._burning_ids = self.replicated_burning | {
-            burn.enemy.id for runner in self._world.runners
-            for burn in runner.combat.burns.values() if burn.enemy.alive
-        }
+        self._burning_ids = self._world.burning_enemy_ids
         self._draw_entities(surface, top_left, bottom_right)
         self._draw_bodies_and_fx(surface)
         self._draw_projectiles(surface)
