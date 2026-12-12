@@ -32,7 +32,9 @@ part of game startup. Original files remain unchanged by the retouching pass.
 - All resources are included in the wheel under `boxhead/data`, so the installed
   game can run outside the checkout.
 - The supplied pack includes synthesized animations and possible halos/seams.
-  Audio is not implemented yet.
+- `audio/` contains original synthesized WAV effects for explosions, normal and
+  ranged enemy attacks, and two alternating footsteps. The mixer loads them at
+  match setup and applies distance and stereo balance during play.
 
 ## Export inventory
 

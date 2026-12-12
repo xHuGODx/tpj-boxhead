@@ -66,6 +66,7 @@ class TrainingWorld(World):
         self.corpses.clear()
         self.projectiles.clear()
         self.fx.clear()
+        self.sound_cues.clear()
         self.ammo_drops.pickups.clear()
         self.bodies.clear()
         self.runners[0].combat = CombatEffects()

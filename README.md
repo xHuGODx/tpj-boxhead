@@ -17,7 +17,8 @@ three weapons, two enemy types, a boss, rounds, XP, augments and permanent upgra
 The menu, pause, map and augment selection, and game-over screens are connected.
 Run results are immutable and rewards are saved once per run. Sprites are bundled
 with the installable package. Enemies use local navigation and explicit
-attack/recovery/death states. Audio and final gameplay balancing are still pending.
+attack/recovery/death states. Explosions, enemy attacks and player footsteps have
+short sound effects. Final gameplay balancing is still pending.
 
 ## Run
 
@@ -101,6 +102,7 @@ with people you trust, as the host controls the simulation and rewards.
 **Foundry** has loading lanes, crate barricades and explosive barrels.
 **Sunken Court** has an open center with columns, rubble and routes on every side.
 Arena, Ruins and Endless Lands are also available in both modes.
+The camera stays inside bounded maps and follows the player freely in Endless Lands.
 
 ## Dev Arena
 

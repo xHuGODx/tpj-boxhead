@@ -14,6 +14,7 @@ from boxhead.world.map import DecorationDef, ObstacleDef
 from boxhead.world.progression import AugmentChoice
 from boxhead.world.projectile import Projectile
 from boxhead.world.rounds import Phase
+from boxhead.world.sound import SoundCue
 
 ENEMIES = {definition.name: definition for definition in (BASIC, BOSS, RAGE_BASIC, RED)}
 SHOT_SPRITES = (
@@ -57,6 +58,7 @@ def snapshot(world, animations, offer, paused):
         "pickups": [[*p.position, p.ttl] for p in world.ammo_drops.pickups],
         "bodies": [[*b.position, b.radius, b.color] for b in world.bodies],
         "fx": [[f.kind, *f.position, f.radius, f.ttl, f.duration] for f in world.fx],
+        "sounds": [[c.sequence, c.kind, *c.position, c.at] for c in world.sound_cues],
         "burning": sorted({b.enemy.id for r in world.runners for b in r.combat.burns.values()}),
         "bounds": list(world.map.bounds),
         "walls": [[*o.rect, o.sprite_index, o.circular] for o in world.map.obstacles],
@@ -106,6 +108,9 @@ def apply_snapshot(world, data):
     world.bodies = [Body(Vector2(x, y), radius, color) for x, y, radius, color in data["bodies"]]
     world.fx = [Fx(kind, Vector2(x, y), radius, ttl, duration)
                 for kind, x, y, radius, ttl, duration in data["fx"]]
+    world.sound_cues.clear()
+    world.sound_cues.extend(SoundCue(seq, kind, Vector2(x, y), at)
+                            for seq, kind, x, y, at in data.get("sounds", ()))
     world.map.obstacles = tuple(ObstacleDef(Rect(x, y, w, h), sprite, circular)
                                 for x, y, w, h, sprite, circular in data["walls"])
     world.map.decorations = tuple(DecorationDef(Vector2(x, y), i) for x, y, i in data["deco"])

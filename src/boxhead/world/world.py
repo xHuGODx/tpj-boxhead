@@ -50,6 +50,7 @@ from boxhead.world.loot import AmmoDropConfig, AmmoDrops
 from boxhead.world.run_player import RunPlayer
 from boxhead.world.projectile import Projectile
 from boxhead.world.rounds import DEFAULT_ROUNDS, RoundConfig, RoundDirector
+from boxhead.world.sound import CUE_LIFETIME, SoundCue
 from boxhead.world.stats import RunStats
 from boxhead.world.terrain import create_terrain
 from boxhead.world.navigation import Navigator
@@ -107,6 +108,8 @@ class World:
         # somam-se a ela e tudo é recalculado do zero, nunca por cima de valores já alterados.
         self.bodies: list[Body] = []  # corpos a desenhar (satélites, ...)
         self.fx: list[Fx] = []  # efeitos visuais de curta duração
+        self.sound_cues: deque[SoundCue] = deque(maxlen=64)
+        self._next_sound_id = make_counter()
         self._sync_behaviors()
         self.enemies: list[Enemy] = []
         self.corpses: list[Enemy] = []
@@ -492,6 +495,11 @@ class World:
 
     def add_fx(self, kind: str, position: Vector2, radius: float, duration: float) -> None:
         self.fx.append(Fx(kind, Vector2(position), radius, duration, duration))
+        if kind in ("explosion", "round_explosion", "barrel_explosion"):
+            self._emit_sound("explosion", position)
+
+    def _emit_sound(self, kind: str, position: Vector2) -> None:
+        self.sound_cues.append(SoundCue(self._next_sound_id(), kind, Vector2(position), self.elapsed))
 
     def rebuild_spatial_index(self) -> None:
         self._rebuild_grid()
@@ -511,10 +519,14 @@ class World:
         target = min(live, key=lambda player: enemy.position.distance_squared_to(player.position))
         enemy.steering = self.navigator.direction(enemy.id, enemy.position, target.position, enemy.radius)
         enemy.can_see = self.line_of_sight(enemy.position, target.position)
+        was_swinging = enemy.state_name == "attack"
         enemy.update(dt, target)
         if enemy.outbox:  # disparos novos (inimigos à distância)
+            self._emit_sound("boss_burst" if enemy.is_boss else "red_fireball", enemy.position)
             self.projectiles.extend(enemy.outbox)
             enemy.outbox.clear()
+        elif was_swinging and enemy.state_name == "recovery":
+            self._emit_sound("zombie_swing", enemy.position)
         # Separação: cada um recua metade da sobreposição; o par resolve-se em conjunto.
         r = int(enemy.radius) + 4
         x, y = int(enemy.position.x), int(enemy.position.y)
@@ -684,6 +696,8 @@ class World:
         self._refresh_terrain()
         self.navigator.begin_frame()
         self.elapsed += dt
+        while self.sound_cues and self.elapsed - self.sound_cues[0].at > CUE_LIFETIME:
+            self.sound_cues.popleft()
         for runner in self.runners:
             runner.combat.refresh(self)
             runner.player.update(dt)

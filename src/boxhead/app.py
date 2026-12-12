@@ -282,6 +282,11 @@ class App:
         try:
             pygame.display.init()
             pygame.font.init()
+            try:
+                pygame.mixer.init(buffer=512)
+                pygame.mixer.set_num_channels(16)
+            except pygame.error as error:
+                logger.info("Audio unavailable: %s", error)
             self._display.open()
             screen = self._display.canvas
             assert screen is not None

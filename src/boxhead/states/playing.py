@@ -9,6 +9,7 @@ from pygame import Vector2
 
 from boxhead.core.catalog import Animation, catalog
 from boxhead.presentation.hud import HUD, PLAYER_COLORS
+from boxhead.presentation.audio import MatchAudio
 from boxhead.presentation.map_art import MapArt
 from boxhead.presentation.enemy_tracker import EnemyTracker
 from boxhead.presentation.sprites import SpritePainter
@@ -66,7 +67,8 @@ class PlayingState(State):
         self._on_augment_choice = on_augment_choice or (lambda state: None)
 
         self._world = world if world is not None else World(events=events)
-        self._camera = Camera(viewport)
+        terrain = self._world.map
+        self._camera = Camera(viewport, None if terrain.infinite else terrain.bounds)
         self._camera.snap(self._world.team_center)
         self._pressed: set[int] = set()
         self.player_index = 0
@@ -103,6 +105,7 @@ class PlayingState(State):
         self._world.stop_listening()
 
     def _load_presentation(self) -> None:
+        self._audio = MatchAudio()
         self._player_sprites = [PlayerSprite() for _ in self._world.players]
         self._env = EnvironmentSprite()
         theme = self._world.map.theme
@@ -167,6 +170,8 @@ class PlayingState(State):
         local = self._world.players[self.player_index]
         target = local.position if local.alive else self._world.team_center
         self._camera.follow(target, dt, CAMERA_SPEED)
+        self._audio.update(self._world.sound_cues, self._world.elapsed,
+                           target, local.position if local.alive and dt > 0 else None)
         for index, (moving, fired) in enumerate(animations[1:], 1):
             self._update_player_animation(index, dt, Vector2(int(moving), 0), fired)
         moving, fired = animations[0]
