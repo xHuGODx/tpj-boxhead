@@ -29,12 +29,15 @@ class Terrain:
         self._destroyed_obstacles.add(obstacle.key)
         self.obstacles = tuple(o for o in self.obstacles if o.key != obstacle.key)
 
+    def was_destroyed(self, obstacle: ObstacleDef) -> bool:
+        return obstacle.key in self._destroyed_obstacles
+
     def __getattr__(self, name):
         # Configuração imutável é partilhada; só o terreno infinito tem estado de carga.
         return getattr(self.definition, name)
 
-    def update(self, center: Vector2, positions: tuple[Vector2, ...] = ()) -> None:
-        pass
+    def update(self, center: Vector2, positions: tuple[Vector2, ...] = ()) -> bool:
+        return False
 
     def spawn_candidates(self, center: Vector2, distance: float,
                          viewport=(1100, 700), margin: float = 100) -> tuple[Vector2, ...]:
@@ -78,11 +81,11 @@ class InfiniteTerrain(Terrain):
             decorations.append(DecorationDef(point, rng.randrange(5)))
         return Chunk(tuple(obstacles), tuple(decorations))
 
-    def update(self, center: Vector2, positions: tuple[Vector2, ...] = ()) -> None:
+    def update(self, center: Vector2, positions: tuple[Vector2, ...] = ()) -> bool:
         centers = positions or (center,)
         cells = tuple(sorted({(int(p.x // CHUNK_SIZE), int(p.y // CHUNK_SIZE)) for p in centers}))
         if cells == self._center_chunk:
-            return
+            return False
         self._center_chunk = cells
         keys = {(x, y) for cx, cy in cells
                 for x in range(cx-CHUNK_RADIUS, cx+CHUNK_RADIUS+1)
@@ -97,6 +100,7 @@ class InfiniteTerrain(Terrain):
         self.bounds = Rect(left*CHUNK_SIZE, top*CHUNK_SIZE,
                            (right-left)*CHUNK_SIZE, (bottom-top)*CHUNK_SIZE)
         self.playable_bounds = self.bounds
+        return True
 
     def contains_loaded(self, point: Vector2) -> bool:
         return (int(point.x // CHUNK_SIZE), int(point.y // CHUNK_SIZE)) in self.chunks

@@ -12,8 +12,10 @@ from boxhead.network.transport import (
 from boxhead.rendering.augment_cards import AugmentCards
 from boxhead.rendering.build_panel import BuildPanel
 from boxhead.shop import owned_weapons
-from boxhead.screens.playing import PlayingState, read_controls
-from boxhead.game.augments.rules import AUGMENTS_BY_ID, Offer
+from boxhead.screens.playing import read_controls
+from boxhead.rendering.match_view import MatchView
+from boxhead.game.augments.catalog import AUGMENTS_BY_ID
+from boxhead.game.augments.offers import Offer
 from boxhead.game.maps.definitions import MAPS
 from boxhead.game.result import RunResult
 
@@ -145,11 +147,8 @@ class NetworkCoopState(State):
             self.world.stop_listening()
         self.world = make_world(map_id, weapons, profiles, self.viewport, self.seed)
         self.match = HostMatch(self.world) if self.host else None
-        self.view = PlayingState(self.machine, self.world.events, lambda _: None, lambda _: None,
-                                 viewport=self.viewport, world=self.world)
-        self.view.player_index = self.index
-        self.view.prepare_view()
-        self.view._camera.snap(self.world.players[self.index].position)
+        self.view = MatchView(self.world, self.viewport, player_index=self.index)
+        self.view.prepare()
         self.offer, self.paused = None, set()
         self.received_snapshot = self.host
         self.keys.clear()
@@ -294,9 +293,9 @@ class NetworkCoopState(State):
             if self.host:
                 if not self.match.loaded and now > self.load_deadline:
                     raise ConnectionLost("The other player did not finish loading")
-                self.match.advance(dt, controls, self.view)
+                self.match.advance(dt, controls)
                 self._update_overlay(self.match.offer, set(self.match.paused))
-                self.view.animate_view(0 if self.offer or self.paused else dt, self.match.animations)
+                self.view.update(0 if self.offer or self.paused else dt, self.match.animations)
                 if self.world.result:
                     self._finish_host()
                 elif now >= self.snapshot_at:
@@ -307,7 +306,7 @@ class NetworkCoopState(State):
                     self._send("input", {"run": self.world.run_id, "value": list(controls)})
                     self.last_input, self.input_at = controls, now + 1/30
                 self.motion.advance(dt)
-                self.view.animate_view(0 if self.offer or self.paused else dt, self.animations)
+                self.view.update(0 if self.offer or self.paused else dt, self.animations)
                 self.animations = [(moving, False) for moving, _ in self.animations]
         except (ConnectionLost, OSError, TypeError, ValueError, KeyError, IndexError, OverflowError) as error:
             self._fail(error)
@@ -503,7 +502,7 @@ class NetworkCoopState(State):
         partner = self.world.players[1 - self.index]
         if not partner.alive:
             return
-        point = self.view._camera.world_to_screen(partner.position)
+        point = self.view.world_to_screen(partner.position)
         viewport = surface.get_rect()
         if viewport.collidepoint(point):
             return

@@ -6,7 +6,7 @@ Os valores efetivos (velocidade, vida máxima, armas) são derivados da base e d
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 
 from pygame import Vector2
 
@@ -27,31 +27,26 @@ class Player:
     position: Vector2 = field(default_factory=lambda: Vector2(0, 0))
     orientation: Vector2 = field(default_factory=lambda: Vector2(0, 1))
     health: float = MAX_HEALTH
-    weapon_slot: int = 0
+    weapon_slot: InitVar[int] = 0
     weapons: tuple[WeaponDef, ...] = WEAPONS  # definições base, partilhadas e imutáveis
     modifiers: Modifiers = field(default_factory=Modifiers)
     owned_weapons: tuple[str, ...] = ("Pistol",)
     temporary_move: float = 0.0
     temporary_as: float = 0.0
     revivals_used: int = 0
-    _cooldowns: list[float] = field(init=False, repr=False)
-    _effective_weapons: tuple[WeaponDef, ...] = field(init=False, repr=False)
     arsenal: Arsenal = field(init=False)
 
-    def __post_init__(self) -> None:
-        # Um cooldown por arma: trocar de arma não permite contornar a cadência.
-        self._cooldowns = [0.0] * len(self.weapons)
-        self._effective_weapons = self._derive_weapons()
-        if self.weapons[self.weapon_slot].name not in self.owned_weapons:
-            self.weapon_slot = next(i for i, w in enumerate(self.weapons)
-                                    if w.name in self.owned_weapons)
-        selected = self.weapons[self.weapon_slot].name
-        self.arsenal = Arsenal(self.weapons, (selected,))
+    def __post_init__(self, weapon_slot: int) -> None:
+        if self.weapons[weapon_slot].name not in self.owned_weapons:
+            weapon_slot = next(i for i, weapon in enumerate(self.weapons)
+                               if weapon.name in self.owned_weapons)
+        selected = self.weapons[weapon_slot].name
+        self.arsenal = Arsenal(self.weapons, (selected,), selected_slot=weapon_slot)
         self.health = min(self.health, self.max_health)
 
-    def _derive_weapons(self) -> tuple[WeaponDef, ...]:
-        return tuple(derive_weapon(w, self.modifiers.for_weapon(w.name),
-                                   self.attack_damage, self.attack_speed) for w in self.weapons)
+    @property
+    def selected_slot(self) -> int:
+        return self.arsenal.selected_slot
 
     @property
     def attack_damage(self) -> float:
@@ -82,7 +77,6 @@ class Player:
         """
         old_max = self.max_health
         self.modifiers = modifiers
-        self._effective_weapons = self._derive_weapons()
         self.health = min(self.max_health, self.health + max(0.0, self.max_health - old_max))
 
     @property
@@ -100,17 +94,13 @@ class Player:
     @property
     def weapon(self) -> WeaponDef:
         """Arma ativa, já com os modificadores aplicados."""
-        return derive_weapon(self.weapons[self.weapon_slot],
-                             self.modifiers.for_weapon(self.weapons[self.weapon_slot].name),
+        base = self.arsenal.selected_weapon
+        return derive_weapon(base, self.modifiers.for_weapon(base.name),
                              self.attack_damage, self.attack_speed)
 
     @property
-    def can_fire(self) -> bool:
-        return self._cooldowns[self.weapon_slot] <= 0.0 and self.ammo > 0
-
-    @property
     def ammo(self) -> int:
-        return self.arsenal.ammo(self.weapon.name)
+        return self.arsenal.ammo(self.arsenal.selected_weapon.name)
 
     @property
     def available_weapons(self) -> tuple[WeaponDef, ...]:
@@ -118,7 +108,7 @@ class Player:
 
     @property
     def cooldown_ratio(self) -> float:
-        return min(1.0, self._cooldowns[self.weapon_slot] / self.weapon.cooldown)
+        return min(1.0, self.arsenal.remaining_cooldown() / self.weapon.cooldown)
 
     @property
     def alive(self) -> bool:
@@ -133,18 +123,14 @@ class Player:
             direction = command.direction.normalize()
             self.position += direction * self.speed * dt
             self.orientation = direction
-        elif (isinstance(command, SwitchWeapon) and 0 <= command.slot < len(self.weapons)
-              and self.arsenal.is_unlocked(self.weapons[command.slot].name)):
-            self.weapon_slot = command.slot
+        elif isinstance(command, SwitchWeapon):
+            self.arsenal.select(command.slot)
 
     def try_fire(self) -> WeaponDef | None:
-        if not self.alive or not self.can_fire:
+        if not self.alive or not self.arsenal.can_fire():
             return None
         weapon = self.weapon
-        if not self.arsenal.consume(weapon.name):
-            return None
-        self._cooldowns[self.weapon_slot] += weapon.cooldown
-        return weapon
+        return weapon if self.arsenal.try_fire(weapon) else None
 
     def update(self, dt: float) -> None:
         regen = self.modifiers.regen_per_second

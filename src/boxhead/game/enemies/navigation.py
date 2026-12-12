@@ -4,7 +4,7 @@ from math import hypot
 
 from pygame import Vector2
 
-from boxhead.game.collisions.geometry import circle_aabb, circle_circle, segment_circle_hit, swept_circle_aabb_hit
+from boxhead.game.collisions.terrain import obstacle_contact, obstacle_hit
 
 
 class Navigator:
@@ -48,16 +48,14 @@ class Navigator:
                 and area.top+radius <= point.y <= area.bottom-radius):
             return False
         for obstacle in self.terrain.obstacles:
-            hit = (circle_circle(point,radius,Vector2(obstacle.rect.center),obstacle.rect.width/2)
-                   if obstacle.circular else circle_aabb(point,radius,obstacle.rect))
+            hit = obstacle_contact(point, radius, obstacle)
             if hit is not None:
                 return False
         return True
 
     def clear_segment(self, start, end, radius):
         for obstacle in self.terrain.obstacles:
-            hit = (segment_circle_hit(start,end,Vector2(obstacle.rect.center),obstacle.rect.width/2+radius)
-                   if obstacle.circular else swept_circle_aabb_hit(start,end,radius,obstacle.rect))
+            hit = obstacle_hit(start, end, obstacle, radius)
             if hit is not None:
                 return False
         return True

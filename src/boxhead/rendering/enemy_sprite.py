@@ -10,7 +10,8 @@ from __future__ import annotations
 import pygame
 
 from boxhead.rendering.catalog import Animation, SpriteSheet, catalog
-from boxhead.game.enemies.enemy import Enemy, EnemyDef
+from boxhead.game.enemies.enemy import Enemy
+from boxhead.game.enemies.definitions import EnemyDef
 from boxhead.rendering.player_sprite import direction_name
 
 _DIRECTIONS = ("down", "left", "right", "up")

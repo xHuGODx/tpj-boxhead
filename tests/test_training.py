@@ -75,9 +75,9 @@ class TrainingTests(unittest.TestCase):
         w.set_stack('attack_damage', 2)
         for slot in range(3):
             w.select_weapon(slot)
-            self.assertEqual(w.player.weapon_slot, slot)
+            self.assertEqual(w.player.selected_slot, slot)
             for _ in range(500):
-                w.player._cooldowns[slot] = 0
+                w.player.arsenal.reset_cooldowns()
                 self.assertIsNotNone(w.player.try_fire())
             self.assertEqual(w.player.ammo, w.player.weapon.max_ammo)
             self.assertEqual(w.player.attack_damage, 140)

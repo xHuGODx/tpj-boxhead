@@ -13,39 +13,29 @@ from __future__ import annotations
 
 import random
 from collections import deque
-from dataclasses import replace
 from uuid import uuid4
 from boxhead.game.result import RunReason, RunResult
 
 from pygame import Rect, Vector2
 
-from boxhead.core.commands import Command, Shoot
+from boxhead.core.commands import Command, Move, Shoot
 from boxhead.core.events import (
     EnemyKilled, EventQueue, PlayerDied, RoundCompleted, RoundStarted, RunFinished, make_counter,
 )
-from boxhead.game.collisions.geometry import (
-    SpatialGrid,
-    circle_aabb,
-    circle_circle,
-    swept_circle_aabb_hit,
-    segment_circle_hit,
-)
+from boxhead.game.collisions.geometry import SpatialGrid, circle_circle
+from boxhead.game.collisions.terrain import constrain, growth_position, obstacle_contact, obstacle_hit
 from boxhead.game.augments.attributes import Modifiers
-from boxhead.game.augments.rules import (
-    AUGMENTS,
+from boxhead.game.augments.catalog import Augment
+from boxhead.game.augments.offers import (
     DEFAULT_OFFER,
-    Augment,
     Offer,
     OfferConfig,
-    draw_offer,
-    draw_weapon_offer,
-    draw_prismatic_offer,
 )
-from boxhead.game.augments.behaviors import BEHAVIOR_TYPES
-from boxhead.game.enemies.enemy import BASIC, Enemy, EnemyDef
+from boxhead.game.enemies.enemy import Enemy
+from boxhead.game.enemies.definitions import EnemyDef
 from boxhead.game.effects import Body, Fx
 from boxhead.game.maps.definitions import ARENA, MapDefinition, ObstacleDef
-from boxhead.game.player import Player, SPEED
+from boxhead.game.player import Player
 from boxhead.game.loot import AmmoDropConfig, AmmoDrops
 from boxhead.game.run_player import RunPlayer
 from boxhead.game.weapons.projectile import Projectile
@@ -54,22 +44,15 @@ from boxhead.game.sound import CUE_LIFETIME, SoundCue
 from boxhead.game.stats import RunStats
 from boxhead.game.maps.terrain import create_terrain
 from boxhead.game.enemies.navigation import Navigator
-from boxhead.game.enemies.enemy import ChaseState
-from boxhead.game.weapons.effects import (
-    PARALLEL_SPACING, ROUND_BLAST_RADIUS,
-    ROUND_BLAST_RADIUS_PER_STACK, ROUND_BLAST_AD_RATIO,
-)
+from boxhead.game.enemies.states import ChaseState
+from boxhead.game.maps.barrels import Barrels
+from boxhead.game.weapons.firing import fire_salvo
+from boxhead.game.weapons.impacts import MAX_ENEMY_RADIUS_HINT, advance_projectile, detonate_round, emit_projectile
 
-MUZZLE_GAP = 6  # distância da boca da arma ao contorno do jogador
-SPAWN_JITTER = 10  # evita inimigos criados no mesmo ponto ficarem empilhados
-MAX_ENEMY_RADIUS_HINT = 64  # margem para a consulta da grelha
-BARREL_BLAST_RADIUS = 180.0
+SPAWN_JITTER = 10
 
 
 class Match:
-    # Resolver um obstáculo pode empurrar para outro; repete-se até estabilizar.
-    COLLISION_PASSES = 4
-
     def __init__(
         self,
         map: MapDefinition = ARENA,
@@ -87,13 +70,13 @@ class Match:
         self.rng = rng if rng is not None else random.Random()
         self.map = create_terrain(map, self.rng.getrandbits(64))
         self.navigator = Navigator(self.map)
-        self._barrel_damage: dict[tuple[int, int, int], float] = {}
+        self.barrels = Barrels(self.map)
         primary = player if player is not None else Player(position=Vector2(map.player_start))
         self.players = (primary,) if partner is None else (primary, partner)
         bases = (base_modifiers, partner_modifiers)
         self.runners = tuple(RunPlayer(p, bases[i], i) for i, p in enumerate(self.players))
         if partner is not None:
-            self._constrain(partner.position, partner.radius)
+            constrain(self.map, partner.position, partner.radius)
         self.events = events if events is not None else EventQueue()
         self.stats = RunStats()
         self.run_id = uuid4().hex
@@ -110,7 +93,6 @@ class Match:
         self.fx: list[Fx] = []  # efeitos visuais de curta duração
         self.sound_cues: deque[SoundCue] = deque(maxlen=64)
         self._next_sound_id = make_counter()
-        self._sync_behaviors()
         self.enemies: list[Enemy] = []
         self.corpses: list[Enemy] = []
         self.projectiles: list[Projectile] = []
@@ -200,7 +182,7 @@ class Match:
                 return
         # The survivor is already in playable space. Try a reachable growth path
         # if the fallen player has a larger body than the survivor.
-        position = self.growth_position_for(survivor.position, survivor.radius, fallen.radius)
+        position = growth_position(self.map, survivor.position, survivor.radius, fallen.radius)
         if position is not None:
             fallen.position = position
             fallen.health = fallen.max_health * .5
@@ -215,64 +197,28 @@ class Match:
     # ------------------------------------------------------------------ augments
 
     def draw_offer(self, config: OfferConfig = DEFAULT_OFFER, *, player_index: int = 0) -> Offer:
-        """Oferta para a próxima escolha pendente; respeita o que já foi adquirido."""
-        runner = self.runners[player_index]
-        if runner.offer is None:
-            weapons = [w.name for w in runner.player.available_weapons]
-            choice = runner.progression.next_choice
-            available = tuple(a for a in AUGMENTS
-                              if not (a.id == "redline" and runner.player.modifiers.crit_chance <= 0)
-                              and not (a.id == "siege_frame" and self.growth_position(player_index) is None))
-            if choice is not None and choice.prismatic_source is not None:
-                runner.offer = draw_prismatic_offer(available, runner.inventory, weapons, self.rng)
-            elif choice is not None and choice.weapon is not None:
-                runner.offer = draw_weapon_offer(available, runner.inventory, weapons, choice.weapon, self.rng)
-            else:
-                runner.offer = draw_offer(available, runner.inventory, weapons, self.rng, config)
-        return runner.offer
+        return self.runners[player_index].draw_offer(
+            self.rng, lambda: self.growth_position(player_index), config,
+        )
 
     def clear_offer(self, player_index: int = 0) -> None:
         self.runners[player_index].offer = None
 
     def choose_augment(self, augment: Augment, player_index: int = 0) -> None:
-        """Adquire o augment, recalcula os atributos e consome uma escolha pendente.
-
-        Valida tudo antes de alterar o estado: uma chamada inválida não deixa o mundo
-        a meio (por exemplo, augment adicionado sem escolha consumida).
-        """
-        runner = self.runners[player_index]
-        if runner.progression.pending_choices <= 0:
-            raise ValueError("no pending choices")
-        if runner.offer is None or augment not in runner.offer.choices:
-            raise ValueError("augment does not belong to the current offer")
-        weapons = [w.name for w in runner.player.available_weapons]
-        choice = runner.progression.next_choice
-        is_bonus = choice is not None and (
-            choice.weapon is not None or choice.prismatic_source is not None
-        )
-        position = self.growth_position(player_index) if augment.id == "siege_frame" else None
-        if augment.id == "siege_frame" and position is None:
-            raise ValueError("no reachable space for Siege Frame")
-        runner.inventory.add(augment, weapons, ignore_stack_limit=is_bonus)
-        runner.player.set_modifiers(runner.inventory.modifiers)
-        if position is not None:
-            runner.player.position = position
-        self._sync_behaviors(player_index)
-        runner.progression.consume_choice()
-        runner.offer = None
-
-    def _sync_behaviors(self, player_index: int = 0) -> None:
-        """Cria/atualiza os comportamentos concedidos pelos modificadores atuais."""
-        runner = self.runners[player_index]
-        for kind, level in runner.inventory.modifiers.behaviors.items():
-            behavior = runner.behaviors.get(kind)
-            if behavior is None:
-                behavior = runner.behaviors[kind] = BEHAVIOR_TYPES[kind](level)
-                behavior.player_index = player_index
-            else:
-                behavior.set_level(level)  # mantém o estado (p. ex. o ângulo dos satélites)
+        self.runners[player_index].choose_augment(augment, lambda: self.growth_position(player_index))
 
     # ------------------------------------------------------------------ comandos
+
+    def step(self, dt: float, controls: tuple[tuple[int, int, bool], ...]) -> list[tuple[bool, bool]]:
+        """Advance one tick, returning movement and firing flags for each player."""
+        animations = []
+        for index, (x, y, fire) in enumerate(controls):
+            moved = self.apply(Move(Vector2(x, y)), dt, index)
+            fired = self.fire_held(dt, fire, index)
+            animations.append((bool(moved and (x or y)), fired))
+        self.update(dt)
+        self.events.dispatch()
+        return animations
 
     def apply(self, command: Command, dt: float, player_index: int = 0) -> bool:
         player = self.players[player_index]
@@ -282,120 +228,29 @@ class Match:
             weapon = player.try_fire()
             if weapon is None:
                 return False
-            self._fire_weapon(weapon, player_index=player_index)
+            fire_salvo(self, weapon, player_index=player_index)
             return True
         player.apply(command, dt)
-        self._constrain(player.position, player.radius)
+        constrain(self.map, player.position, player.radius)
         return True
 
     def fire_held(self, dt: float, held: bool, player_index: int = 0) -> bool:
         """Consume only elapsed firing time; idle/empty frames never bank shots."""
-        p = self.players[player_index]
-        slot = p.weapon_slot
-        if not held or not p.alive or self.result is not None:
-            p._cooldowns[slot] = max(0.0, p._cooldowns[slot] - dt)
-            return False
-        remaining, fired = dt, False
-        while p.ammo > 0 and p._cooldowns[slot] <= remaining:
-            offset = p._cooldowns[slot]
-            remaining -= offset
-            p._cooldowns[slot] = 0
-            weapon = p.try_fire()
-            if weapon is None:
-                break
-            self._fire_weapon(weapon, self.elapsed + dt - remaining, remaining, player_index)
+        player = self.players[player_index]
+        active = held and player.alive and self.result is None
+        fired = False
+        for weapon, remaining in player.arsenal.held_shots(dt, active, player.try_fire):
+            fire_salvo(self, weapon, self.elapsed + dt - remaining, remaining, player_index)
             fired = True
-        p._cooldowns[slot] = max(0.0, p._cooldowns[slot] - remaining)
         return fired
 
-    def emit_projectile(self, projectile) -> None:
-        """Test muzzle offsets too, so parallel shots cannot spawn through cover."""
-        start, end = self.players[projectile.player_index].position, projectile.position
-        hits = [(t, o) for o in self.map.obstacles
-                if (t := self._segment_obstacle_hit(start, end, o, projectile.radius)) is not None]
-        if hits:
-            t, obstacle = min(hits, key=lambda item: item[0])
-            if obstacle.is_barrel:
-                self.damage_barrel(obstacle, projectile.damage, weapon_name=projectile.weapon_name, player_index=projectile.player_index)
-            self.detonate_round(projectile, start + (end-start)*t)
-            return
-        self.projectiles.append(projectile)
-
-    def _fire_weapon(self, weapon, fired_at=None, travel_dt=None, player_index=0) -> None:
-        runner = self.runners[player_index]
-        p = runner.player
-        origin = p.position + p.orientation * (p.radius + MUZZLE_GAP)
-        self._emit_sound(f"shot_{weapon.name.lower()}", origin)
-        half_cone = weapon.spread_degrees / 2
-        count = weapon.pellets * p.modifiers.projectile_count
-        templates = []
-        parallel_angle = self.rng.uniform(-half_cone, half_cone) if half_cone else 0.0
-        for index in range(count):
-            angle = (self.rng.uniform(-half_cone, half_cone)
-                     if weapon.name == "Shotgun" else parallel_angle)
-            direction = p.orientation.rotate(angle)
-            offset = (p.orientation.rotate(90) * ((index - (count-1)/2) * PARALLEL_SPACING)
-                      if weapon.name != "Shotgun" else Vector2())
-            projectile = Projectile(
-                position=Vector2(origin + offset),
-                velocity=direction * weapon.projectile_speed,
-                damage=weapon.damage,
-                radius=weapon.projectile_radius,
-                range_left=weapon.projectile_range,
-                color=weapon.color,
-                sprite_key=("projectiles/player_pellet.png" if weapon.name == "Shotgun"
-                            else "projectiles/player_bullet.png"),
-                weapon_name=weapon.name,
-                player_index=player_index,
-                blast_damage=ROUND_BLAST_AD_RATIO * p.attack_damage * p.modifiers.rupture_rounds,
-                blast_radius=((ROUND_BLAST_RADIUS + ROUND_BLAST_RADIUS_PER_STACK *
-                               (p.modifiers.rupture_rounds-1)) * (1+p.modifiers.blast_radius_bonus)
-                              if p.modifiers.rupture_rounds else 0.0),
-            )
-            for behavior in runner.behaviors.values():
-                behavior.on_fire(self, projectile)
-            templates.append(replace(projectile, position=projectile.position - p.position, hit_ids=set()))
-            if self.rng.random() < min(1, p.modifiers.crit_chance):
-                projectile.critical = True
-                projectile.damage *= p.crit_multiplier
-                projectile.color = (255, 240, 120)
-            self.emit_projectile(projectile)
-            projectile.first_step = travel_dt
-        runner.combat.queue_echoes(self, templates, self.elapsed if fired_at is None else fired_at)
+    def emit_projectile(self, projectile: Projectile) -> None:
+        emit_projectile(self, projectile)
 
     def growth_position(self, player_index=0):
         player = self.players[player_index]
         new = 24 * (1 + .05 * (player.modifiers.siege_stacks + 1))
-        return self.growth_position_for(player.position, player.radius, new)
-
-    def growth_position_for(self, start, old, new):
-        """Reachable positions with the old radius; growth needs a clear new circle."""
-        area = self.map.playable_bounds
-        if new * 2 > min(area.width, area.height):
-            return None
-        def fits(point, radius):
-            return (area.left + radius <= point.x <= area.right - radius
-                    and area.top + radius <= point.y <= area.bottom - radius
-                    and all(self._obstacle_contact(point, radius, o) is None for o in self.map.obstacles))
-        if fits(start, new):
-            return Vector2(start)
-        queue = deque([(Vector2(start), (0, 0))]); seen = {(0, 0)}
-        while queue:
-            point, cell = queue.popleft()
-            for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)):
-                key = cell[0]+dx, cell[1]+dy
-                if key in seen:
-                    continue
-                seen.add(key)
-                nxt = start + Vector2(key)*16
-                if not fits(nxt, old):
-                    continue
-                if any(self._segment_obstacle_hit(point, nxt, o, old) is not None for o in self.map.obstacles):
-                    continue
-                if fits(nxt, new):
-                    return nxt
-                queue.append((nxt, key))
-        return None
+        return growth_position(self.map, player.position, player.radius, new)
 
     # ------------------------------------------------------------------ inimigos
 
@@ -444,7 +299,7 @@ class Match:
         if not (area.left + radius <= position.x <= area.right - radius
                 and area.top + radius <= position.y <= area.bottom - radius):
             return False
-        if any(self._obstacle_contact(position, radius, o) is not None for o in self.map.obstacles):
+        if any(obstacle_contact(position, radius, o) is not None for o in self.map.obstacles):
             return False
         return not any(e.alive and circle_circle(position, radius, e.position, e.radius)
                        for e in self.enemies)
@@ -477,6 +332,10 @@ class Match:
             behavior.on_kill(self, enemy, chain_depth, weapon_name)
         return True
 
+    def enemy_candidates(self, area: Rect) -> list[Enemy]:
+        """Broad-phase candidates. Callers apply the query-specific contact test."""
+        return self._grid.query(area)
+
     def enemies_near(self, position: Vector2, radius: float) -> list[Enemy]:
         """Inimigos vivos cujo círculo toca o círculo (position, radius)."""
         reach = int(radius) + MAX_ENEMY_RADIUS_HINT
@@ -490,7 +349,7 @@ class Match:
     def line_of_sight(self, start: Vector2, end: Vector2) -> bool:
         """True se nenhum obstáculo está entre os dois pontos."""
         return all(
-            self._segment_obstacle_hit(start, end, obstacle) is None
+            obstacle_hit(start, end, obstacle) is None
             for obstacle in self.map.obstacles
         )
 
@@ -541,153 +400,23 @@ class Match:
             contact = circle_circle(enemy.position, enemy.radius, player.position, player.radius)
             if contact:
                 enemy.position += contact.push_out
-        self._constrain(enemy.position, enemy.radius)
+        constrain(self.map, enemy.position, enemy.radius)
 
     # ------------------------------------------------------------------ projéteis
 
-    def detonate_round(self, projectile, point) -> None:
-        """Primary impacts splash enemies/barrels; splash never creates another bullet proc."""
-        if not projectile.primary or projectile.hostile or projectile.blast_damage <= 0:
-            return
-        radius = projectile.blast_radius
-        self.add_fx("round_explosion", point, radius, .4)
-        for enemy in tuple(self.enemies):
-            if enemy.alive and enemy.position.distance_to(point) <= radius + enemy.radius:
-                self.damage_enemy(enemy, projectile.blast_damage, weapon_name=projectile.weapon_name, player_index=projectile.player_index)
-        for obstacle in tuple(self.map.obstacles):
-            if obstacle.is_barrel and Vector2(obstacle.rect.center).distance_to(point) <= radius + obstacle.rect.width/2:
-                self.damage_barrel(obstacle, projectile.blast_damage, weapon_name=projectile.weapon_name, player_index=projectile.player_index)
+    def detonate_round(self, projectile: Projectile, point: Vector2) -> None:
+        detonate_round(self, projectile, point)
 
     @property
     def barrel_max_health(self) -> float:
-        multiplier = (self.director.config.health_multiplier(max(1, self.director.round_number))
-                      if self.director is not None else 1.0)
-        return BASIC.max_health * multiplier * (1.5 if self.coop else 1)
+        return self.barrels.max_health(self.director, self.coop)
 
     def barrel_health(self, obstacle: ObstacleDef) -> float:
-        if obstacle.key in self.map._destroyed_obstacles:
-            return 0.0
-        return max(0.0, self.barrel_max_health - self._barrel_damage.get(obstacle.key, 0.0))
+        return self.barrels.health(obstacle, self.barrel_max_health)
 
     def damage_barrel(self, obstacle: ObstacleDef, amount: float, *,
                       weapon_name: str | None = None, player_index: int = 0) -> None:
-        """Destroy barrels once; process chained blasts iteratively."""
-        pending = [(obstacle, amount)]
-        while pending:
-            barrel, damage = pending.pop()
-            if not barrel.is_barrel or barrel.key in self.map._destroyed_obstacles:
-                continue
-            self._barrel_damage[barrel.key] = self._barrel_damage.get(barrel.key, 0.0) + damage
-            if self.barrel_health(barrel) > 0:
-                continue
-            self.map.destroy_obstacle(barrel)
-            self._barrel_damage.pop(barrel.key, None)
-            self.navigator.clear()
-            center = Vector2(barrel.rect.center)
-            blast_damage = self.barrel_max_health * 2
-            self.add_fx("barrel_explosion", center, BARREL_BLAST_RADIUS, 0.5)
-            for enemy in tuple(self.enemies):
-                if enemy.alive and enemy.position.distance_to(center) <= BARREL_BLAST_RADIUS + enemy.radius:
-                    self.damage_enemy(enemy, blast_damage, weapon_name=weapon_name, player_index=player_index)
-            for player in self.live_players:
-                if player.position.distance_to(center) <= BARREL_BLAST_RADIUS + player.radius:
-                    player.take_damage(min(blast_damage, player.max_health * .49))
-            for other in self.map.obstacles:
-                if other.is_barrel and Vector2(other.rect.center).distance_to(center) <= BARREL_BLAST_RADIUS + other.rect.width / 2:
-                    pending.append((other, blast_damage))
-
-    def _advance_projectile(self, proj: Projectile, dt: float) -> None:
-        if proj.first_step is not None:
-            dt = min(dt, proj.first_step)
-            proj.first_step = None
-        start = Vector2(proj.position)
-        step = proj.velocity * dt
-        travel = step.length()
-        if travel == 0:
-            return
-        if travel > proj.range_left:
-            step *= proj.range_left / travel
-            travel = proj.range_left
-        end = start + step
-
-        best_t, best_target = 2.0, None  # 2.0 = ainda sem acerto
-        for obstacle in self.map.obstacles:
-            t = self._segment_obstacle_hit(start, end, obstacle, proj.radius)
-            if t is not None and t < best_t:
-                best_t, best_target = t, obstacle
-        if proj.hostile:
-            if proj.empowers_basic:
-                margin = MAX_ENEMY_RADIUS_HINT + int(proj.radius)
-                area = Rect(int(min(start.x,end.x))-margin, int(min(start.y,end.y))-margin,
-                            int(abs(end.x-start.x))+2*margin, int(abs(end.y-start.y))+2*margin)
-                for enemy in self._grid.query(area):
-                    if not enemy.alive or enemy.is_empowered or enemy.definition is not BASIC:
-                        continue
-                    t = segment_circle_hit(start,end,enemy.position,enemy.radius+proj.radius)
-                    if t is not None and t < best_t:
-                        best_t,best_target = t,enemy
-            for player in self.live_players:
-                t = segment_circle_hit(start, end, player.position, player.radius + proj.radius)
-                if t is not None and t < best_t:
-                    best_t, best_target = t, player
-        else:
-            margin = MAX_ENEMY_RADIUS_HINT + int(proj.radius)
-            area = Rect(
-                int(min(start.x, end.x)) - margin,
-                int(min(start.y, end.y)) - margin,
-                int(abs(end.x - start.x)) + 2 * margin,
-                int(abs(end.y - start.y)) + 2 * margin,
-            )
-            for enemy in self._grid.query(area):
-                if not enemy.alive or enemy.id in proj.hit_ids:
-                    continue
-                t = segment_circle_hit(start, end, enemy.position, enemy.radius + proj.radius)
-                if t is not None and t < best_t:
-                    best_t, best_target = t, enemy
-
-        if best_t <= 1.0:
-            if isinstance(best_target, Enemy):
-                if proj.hostile:
-                    best_target.empower(SPEED)
-                    proj.alive = False
-                    return
-                hit_point = start + (end - start) * best_t
-                proj.hit_ids.add(best_target.id)
-                runner = self.runners[proj.player_index]
-                runner.combat.hit(self, proj, best_target)
-                if proj.critical:
-                    self.add_fx("critical", best_target.position, best_target.radius, .15)
-                self.damage_enemy(best_target, proj.damage, weapon_name=proj.weapon_name, player_index=proj.player_index)
-                self.detonate_round(proj, hit_point)
-                continues = False  # um comportamento (Ricochet) pode manter o projétil em voo
-                for behavior in tuple(runner.behaviors.values()):
-                    continues = behavior.on_hit(self, proj, best_target, hit_point) or continues
-                if continues:
-                    return
-            elif isinstance(best_target, ObstacleDef):
-                if best_target.is_barrel:
-                    self.damage_barrel(best_target, proj.damage, weapon_name=proj.weapon_name, player_index=proj.player_index)
-                self.detonate_round(proj, start + (end-start)*best_t)
-            elif isinstance(best_target, Player):
-                damage = best_target.max_health if proj.lethal else proj.damage
-                if proj.damage_cap_fraction is not None and not proj.lethal:
-                    damage = min(damage, best_target.max_health * proj.damage_cap_fraction)
-                best_target.take_damage(damage)
-            proj.alive = False  # sem comportamentos, uma bala acerta no máximo num alvo
-            return
-
-        proj.position = end
-        proj.range_left -= travel
-        if proj.range_left <= 0 or not self.map.playable_bounds.collidepoint(end):
-            proj.alive = False
-
-    @staticmethod
-    def _segment_obstacle_hit(start: Vector2, end: Vector2, obstacle: ObstacleDef, radius: float = 0) -> float | None:
-        if obstacle.circular:
-            return segment_circle_hit(
-                start, end, Vector2(obstacle.rect.center), obstacle.rect.width / 2 + radius
-            )
-        return swept_circle_aabb_hit(start, end, radius, obstacle.rect)
+        self.barrels.damage(self, obstacle, amount, weapon_name=weapon_name, player_index=player_index)
 
     # ------------------------------------------------------------------ tick
 
@@ -711,7 +440,7 @@ class Match:
         self._rebuild_grid()
         for proj in self.projectiles:
             if proj.alive:
-                self._advance_projectile(proj, dt)
+                advance_projectile(self, proj, dt)
 
         for runner in self.runners:
             if runner.player.alive:
@@ -747,12 +476,11 @@ class Match:
             self.events.publish(PlayerDied(self.run_id))
 
     def _refresh_terrain(self) -> None:
-        old_chunk = getattr(self.map, "_center_chunk", None)
         center = self.team_center
-        self.map.update(center, tuple(player.position for player in self.live_players))
+        terrain_changed = self.map.update(center, tuple(player.position for player in self.live_players))
         if not self.map.infinite:
             return
-        if old_chunk != self.map._center_chunk:
+        if terrain_changed:
             self.navigator.clear()
         live = self.live_players
         for enemy in self.enemies:
@@ -773,37 +501,6 @@ class Match:
         self.ammo_drops.pickups = [p for p in self.ammo_drops.pickups if loaded(p.position)]
 
     # ------------------------------------------------------------------ colisões com o mapa
-
-    def _clamp_to_arena(self, position: Vector2, radius: float) -> None:
-        if self.map.infinite:
-            return
-        area = self.map.playable_bounds
-        position.x = max(area.left + radius, min(position.x, area.right - radius))
-        position.y = max(area.top + radius, min(position.y, area.bottom - radius))
-
-    @staticmethod
-    def _obstacle_contact(position: Vector2, radius: float, obstacle: ObstacleDef):
-        if obstacle.circular:
-            return circle_circle(
-                position, radius, Vector2(obstacle.rect.center), obstacle.rect.width / 2 + radius
-            )
-        return circle_aabb(position, radius, obstacle.rect)
-
-    def _constrain(self, position: Vector2, radius: float) -> None:
-        """Mantém um círculo dentro da arena e fora dos obstáculos (jogador e inimigos)."""
-        self._clamp_to_arena(position, radius)
-        for _ in range(self.COLLISION_PASSES):
-            moved = False
-            for obstacle in self.map.obstacles:
-                contact = self._obstacle_contact(position, radius, obstacle)
-                if contact:
-                    position += contact.push_out
-                    moved = True
-            if not moved:
-                break
-        # Um empurrão de obstáculo não pode lançar o círculo para fora da arena.
-        self._clamp_to_arena(position, radius)
-
 
     def finish(self, reason: RunReason) -> RunResult:
         """Congela um único resultado; chamadas repetidas devolvem o mesmo objeto."""

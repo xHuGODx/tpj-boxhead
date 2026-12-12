@@ -12,8 +12,14 @@ from enum import Enum
 
 from boxhead.profile import Profile, ProfileStore
 from boxhead.game.augments.attributes import Modifiers
-from boxhead.game.augments.rules import (
-    Effect, MaxHealth, MoveSpeed, XpGain, Regeneration, AttackDamage, AttackSpeed,
+from boxhead.game.augments.effects import (
+    Effect,
+    MaxHealth,
+    MoveSpeed,
+    XpGain,
+    Regeneration,
+    AttackDamage,
+    AttackSpeed,
     StatBonus,
 )
 

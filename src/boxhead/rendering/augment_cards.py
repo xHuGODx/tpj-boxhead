@@ -8,7 +8,7 @@ import pygame
 from boxhead.rendering.catalog import catalog
 from boxhead.rendering.sprites import SpritePainter
 from boxhead.rendering.icons import augment_icon
-from boxhead.game.augments.rules import Rarity
+from boxhead.game.augments.catalog import Rarity
 
 SIZE = (1536, 1024)
 CARD_SIZE = (420, 560)

@@ -4,7 +4,7 @@ import pygame
 from boxhead.rendering.catalog import catalog
 from boxhead.rendering.icons import augment_icon
 from boxhead.rendering.sprites import SpritePainter
-from boxhead.game.augments.rules import Rarity
+from boxhead.game.augments.catalog import Rarity
 
 SIZE = (1100, 700)
 TEXT = (233, 237, 245)
@@ -88,7 +88,7 @@ class BuildPanel:
         ])
         self.text(f'SLIP {runner.combat.slip_hits}    REDLINE {runner.combat.rhythm_hits}',(50,570),18,GOLD)
         self.panel(pygame.Rect(298,112,250,492),'LOADOUT',weapon.name.upper())
-        self.painter.blit(self.canvas,'weapons/weapon_icons.png',(423,217),(86,86),p.weapon_slot)
+        self.painter.blit(self.canvas,'weapons/weapon_icons.png',(423,217),(86,86),p.selected_slot)
         projectiles = weapon.pellets*m.projectile_count
         expected = weapon.damage*projectiles/weapon.cooldown * (1+min(1,m.crit_chance)*(p.crit_multiplier-1))
         self.rows(316,278,214,[

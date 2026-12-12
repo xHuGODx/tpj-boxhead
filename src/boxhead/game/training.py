@@ -4,9 +4,11 @@ from dataclasses import replace
 from pygame import Rect, Vector2
 
 from boxhead.game.weapons.arsenal import Arsenal
-from boxhead.game.augments.rules import AUGMENTS_BY_ID, AugmentInventory
+from boxhead.game.augments.catalog import AUGMENTS_BY_ID
+from boxhead.game.augments.inventory import AugmentInventory
 from boxhead.game.weapons.effects import CombatEffects
-from boxhead.game.enemies.enemy import BASIC, EnemyState
+from boxhead.game.enemies.definitions import BASIC
+from boxhead.game.enemies.states import EnemyState
 from boxhead.game.maps.definitions import ARENA
 from boxhead.game.player import Player
 from boxhead.game.match import Match
@@ -42,7 +44,8 @@ class TrainingWorld(Match):
                         orientation=Vector2(0, -1),
                         owned_weapons=("Pistol", "SMG", "Shotgun"))
         super().__init__(map=TRAINING_MAP, player=player, rounds=None, viewport=viewport)
-        self.player.arsenal = TrainingArsenal(player.weapons, player.owned_weapons)
+        self.player.arsenal = TrainingArsenal(player.weapons, player.owned_weapons,
+                                         selected_slot=player.selected_slot)
         self.killable = False
         self.target_count = 1
         self.reset_meter()
@@ -72,7 +75,7 @@ class TrainingWorld(Match):
         self.runners[0].combat = CombatEffects()
         self.player.temporary_as = self.player.temporary_move = 0.0
         self.behaviors.clear()
-        self._sync_behaviors()
+        self.runners[0].sync_behaviors()
         self._respawn_at = None
         for i in range(self.target_count):
             x = (i - (self.target_count - 1) / 2) * 74
@@ -83,7 +86,7 @@ class TrainingWorld(Match):
     def reset_test(self):
         self.reset_meter()
         self.reset_targets()
-        self.player._cooldowns = [0.0] * len(self.player.weapons)
+        self.player.arsenal.reset_cooldowns()
 
     def set_stack(self, augment_id, count):
         """Rebuild from base when editing; old burns/echoes never leak into a test."""
@@ -120,7 +123,7 @@ class TrainingWorld(Match):
         self.reset_test()
 
     def select_weapon(self, slot):
-        self.player.weapon_slot = slot % len(self.player.weapons)
+        self.player.arsenal.select(slot % len(self.player.weapons))
         self.reset_test()
 
     def _update_enemy(self, enemy, dt):

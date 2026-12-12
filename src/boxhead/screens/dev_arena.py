@@ -1,11 +1,11 @@
 """Playable sandbox plus a paused, manually editable augment catalogue."""
 import pygame
-from pygame import Vector2
 
 from boxhead.rendering.build_panel import BuildPanel, COLORS, GOLD, MUTED, TEXT
 from boxhead.rendering.icons import augment_icon
+from boxhead.rendering.training import TrainingView
 from boxhead.screens.playing import PlayingState
-from boxhead.game.augments.rules import AUGMENTS, Rarity
+from boxhead.game.augments.catalog import AUGMENTS, Rarity
 from boxhead.game.training import TrainingWorld
 
 VISIBLE = 9
@@ -27,7 +27,7 @@ class DevArenaState(PlayingState):
     def __init__(self, machine, on_pause, on_menu, viewport=(1100, 700)):
         world = TrainingWorld(viewport=viewport)
         super().__init__(machine, world.events, on_pause, lambda w: on_menu(),
-                         viewport=viewport, world=world)
+                         viewport=viewport, world=world, match_view=TrainingView(world, viewport))
         self.on_menu = on_menu
         self.editor_open = True
         self.cursor = 0
@@ -43,7 +43,7 @@ class DevArenaState(PlayingState):
         if self.view is None:
             self.view = BuildPanel()
         self._set_search(False)
-        self._update_animations(0, Vector2(), False)
+        self.match_view.update(0, [(False, False)])
 
     def exit(self):
         self._set_search(False)
@@ -66,7 +66,7 @@ class DevArenaState(PlayingState):
         self.editor_open = not self.editor_open
         self._set_search(False)
         self._pressed.clear()
-        self._shooting_timers[0] = 0
+        self.match_view.reset_shot_animation()
 
     def _edit_stack(self, step):
         items = self.filtered()
@@ -87,7 +87,7 @@ class DevArenaState(PlayingState):
         if action in ('add', 'remove'):
             self._edit_stack(1 if action == 'add' else -1)
         elif action == 'weapon':
-            w.select_weapon(w.player.weapon_slot + 1)
+            w.select_weapon(w.player.selected_slot + 1)
         elif action == 'targets':
             w.target_count = 3 if w.target_count == 1 else 1
             w.reset_test()
@@ -116,7 +116,7 @@ class DevArenaState(PlayingState):
             if event.type == pygame.KEYDOWN:
                 if event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_q, pygame.K_e):
                     if event.key in (pygame.K_q, pygame.K_e):
-                        slot = self.world.player.weapon_slot + (-1 if event.key == pygame.K_q else 1)
+                        slot = self.world.player.selected_slot + (-1 if event.key == pygame.K_q else 1)
                     else:
                         slot = {pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2}[event.key]
                     self.world.select_weapon(slot)
@@ -168,21 +168,13 @@ class DevArenaState(PlayingState):
             elif event.key in (pygame.K_d, pygame.K_RIGHT, pygame.K_SPACE, pygame.K_RETURN, pygame.K_EQUALS):
                 self._edit_stack(1)
             elif event.key in (pygame.K_q, pygame.K_e):
-                self.world.select_weapon(self.world.player.weapon_slot + (-1 if event.key == pygame.K_q else 1))
+                self.world.select_weapon(self.world.player.selected_slot + (-1 if event.key == pygame.K_q else 1))
 
     def update(self, dt):
         if self.editor_open:
-            self._update_animations(0, Vector2(), False)
+            self.match_view.update(0, [(False, False)])
         else:
             super().update(dt)
-
-    def _draw_enemy(self, surface, enemy):
-        super()._draw_enemy(surface, enemy)
-        if enemy.alive:
-            point = self._camera.world_to_screen(enemy.position)
-            pygame.draw.circle(surface, (246, 203, 104), point, round(enemy.radius+8), 1)
-            title = self._elite_font.render('TRAINING DUMMY', True, GOLD)
-            surface.blit(title, title.get_rect(midbottom=(point.x, point.y-52)))
 
     def draw(self, surface):
         self._size = surface.get_size()

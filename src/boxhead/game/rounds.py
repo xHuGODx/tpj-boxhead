@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from pygame import Vector2
 
 from boxhead.core.events import RoundCompleted, RoundStarted
-from boxhead.game.enemies.enemy import BASIC, BOSS, RED, EnemyDef
+from boxhead.game.enemies.definitions import BASIC, BOSS, RED, EnemyDef
 
 if TYPE_CHECKING:
     from boxhead.game.match import Match

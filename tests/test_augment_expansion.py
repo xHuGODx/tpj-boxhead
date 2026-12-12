@@ -12,13 +12,15 @@ from pathlib import Path
 import pygame
 from pygame import Rect, Vector2
 
+from boxhead.game.weapons.impacts import advance_projectile
 from boxhead.core.events import EventQueue, PlayerDied
 from boxhead.rendering.icons import augment_icon, shop_icon
 from boxhead.profile import Profile, ProfileStore
 from boxhead.shop import UPGRADES, PurchaseResult, purchase, profile_modifiers
 from boxhead.game.augments.attributes import Modifiers
-from boxhead.game.augments.rules import AUGMENTS, AUGMENTS_BY_ID, Offer, Rarity
-from boxhead.game.enemies.enemy import BASIC
+from boxhead.game.augments.catalog import AUGMENTS, AUGMENTS_BY_ID, Rarity
+from boxhead.game.augments.offers import Offer
+from boxhead.game.enemies.definitions import BASIC
 from boxhead.game.maps.definitions import ARENA, ObstacleDef
 from boxhead.game.player import Player
 from boxhead.game.weapons.projectile import Projectile
@@ -187,17 +189,17 @@ class ExpansionTests(unittest.TestCase):
     def test_actual_critical_ricochet_applies_burn_to_each_target(self):
         w=world(Modifiers(crit_chance=1,ember_rounds=1,slipstream_feed=1,redline=1))
         w.inventory.add(AUGMENTS_BY_ID['ricochet'],['Pistol'])
-        w.player.set_modifiers(w.inventory.modifiers); w._sync_behaviors()
+        w.player.set_modifiers(w.inventory.modifiers); w.runners[0].sync_behaviors()
         first=w.spawn_enemy(BASIC,Vector2(0,100),health_multiplier=20,jitter=0)
         second=w.spawn_enemy(BASIC,Vector2(100,100),health_multiplier=20,jitter=0)
         w.rebuild_spatial_index(); w.fire_held(0,True)
         # Clear the zero-time first-step marker so we can advance this isolated shot.
         p=w.projectiles[0]; p.first_step=None
-        w._advance_projectile(p,.15)
+        advance_projectile(w, p,.15)
         self.assertTrue(p.alive)
         self.assertAlmostEqual(first.health,950)
         self.assertTrue(p.critical)
-        w._advance_projectile(p,.2)
+        advance_projectile(w, p,.2)
         self.assertAlmostEqual(second.health,960)
         self.assertEqual(len(w.combat.burns),2)
         self.assertEqual(w.combat.rhythm_hits,2)
@@ -225,7 +227,7 @@ class ExpansionTests(unittest.TestCase):
         far=w.spawn_enemy(BASIC,Vector2(400,100),health_multiplier=20,jitter=0)
         w.rebuild_spatial_index(); w.fire_held(0,True)
         p=w.projectiles[0]; p.first_step=None
-        w._advance_projectile(p,.15)
+        advance_projectile(w, p,.15)
         self.assertAlmostEqual(first.health,965) # 25 direct + 10 splash
         self.assertAlmostEqual(near.health,990)
         self.assertAlmostEqual(far.health,1000)
@@ -259,7 +261,7 @@ class ExpansionTests(unittest.TestCase):
         for a in AUGMENTS:
             if w.inventory.is_eligible(a,['Pistol']):
                 w.inventory.add(a,['Pistol'])
-        w.player.set_modifiers(w.inventory.modifiers);w._sync_behaviors()
+        w.player.set_modifiers(w.inventory.modifiers);w.runners[0].sync_behaviors()
         state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
         state.enter();state.update(.01)
         resumed=[]

@@ -13,7 +13,8 @@ import pygame
 
 from boxhead.core.state import State
 from boxhead.rendering.augment_cards import AugmentCards
-from boxhead.game.augments.rules import Augment, Offer
+from boxhead.game.augments.catalog import Augment
+from boxhead.game.augments.offers import Offer
 from boxhead.game.match import Match
 
 LOCKOUT_SECONDS = 0.4

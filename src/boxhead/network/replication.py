@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from pygame import Rect, Vector2
 
 from boxhead.game.augments.attributes import Modifiers, WeaponModifiers
-from boxhead.game.augments.rules import AUGMENTS_BY_ID
-from boxhead.game.enemies.enemy import BASIC, BOSS, RAGE_BASIC, RED
+from boxhead.game.augments.catalog import AUGMENTS_BY_ID
+from boxhead.game.enemies.definitions import BASIC, BOSS, RAGE_BASIC, RED
 from boxhead.game.effects import Body, Fx
 from boxhead.game.loot import AmmoPickup
 from boxhead.game.maps.definitions import DecorationDef, ObstacleDef
@@ -63,7 +63,7 @@ def snapshot(world, animations, offer, paused):
         "bounds": list(world.map.bounds),
         "walls": [[*o.rect, o.sprite_index, o.circular] for o in world.map.obstacles],
         "deco": [[*d.position, d.sprite_index] for d in world.map.decorations],
-        "barrels": [[*key, amount] for key, amount in world._barrel_damage.items()],
+        "barrels": [[*key, amount] for key, amount in world.barrels.damage_entries()],
         "offer": offer,
         "paused": sorted(paused),
     }
@@ -117,7 +117,7 @@ def apply_snapshot(world, data):
     if world.map.infinite:
         world.map.bounds = Rect(data["bounds"])
         world.map.playable_bounds = world.map.bounds
-    world._barrel_damage = {(x, y, i): damage for x, y, i, damage in data["barrels"]}
+    world.barrels._damage = {(x, y, i): damage for x, y, i, damage in data["barrels"]}
     return [state["animation"] for state in data["players"]]
 
 

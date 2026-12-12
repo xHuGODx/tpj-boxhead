@@ -9,7 +9,7 @@ from pygame import Vector2
 from boxhead.rendering.assets import ASSETS_ROOT
 from boxhead.profile import Profile
 from boxhead.shop import UPGRADES, UPGRADES_BY_ID, owned_weapons, profile_modifiers
-from boxhead.game.augments.rules import AUGMENTS
+from boxhead.game.augments.catalog import AUGMENTS
 from boxhead.game.maps.definitions import MAPS
 from boxhead.game.rounds import DEFAULT_ROUNDS
 from boxhead.game.player import Player
@@ -105,7 +105,7 @@ class HostMatch:
             self.world.runners[index].progression.consume_choice()
             self.world.clear_offer(index)
 
-    def advance(self, dt, local_input, view):
+    def advance(self, dt, local_input):
         if not self.loaded or self.paused or self.offer or self.world.result:
             self._time_bank = 0
             return
@@ -114,7 +114,7 @@ class HostMatch:
         moved, fired = [False, False], [False, False]
         while self._time_bank >= STEP:
             self._time_bank -= STEP
-            for index, (is_moving, did_fire) in enumerate(view.advance_world(STEP, (local_input, remote))):
+            for index, (is_moving, did_fire) in enumerate(self.world.step(STEP, (local_input, remote))):
                 moved[index] = is_moving
                 fired[index] |= did_fire
             if not self.world.live_players:

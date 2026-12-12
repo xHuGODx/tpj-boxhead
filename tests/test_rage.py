@@ -6,8 +6,10 @@ from dataclasses import replace
 import pygame
 from pygame import Rect,Vector2
 
+from boxhead.game.weapons.impacts import advance_projectile
 from boxhead.core.events import EnemyKilled
-from boxhead.game.enemies.enemy import BASIC,RED,BOSS,RAGE_BASIC,RangedAttackState
+from boxhead.game.enemies.definitions import BASIC, RED, BOSS, RAGE_BASIC
+from boxhead.game.enemies.states import RangedAttackState
 from boxhead.game.maps.definitions import ARENA,ObstacleDef
 from boxhead.game.player import SPEED
 from boxhead.game.weapons.projectile import Projectile
@@ -52,12 +54,12 @@ class RageTests(unittest.TestCase):
         boss=w.spawn_enemy(BOSS,Vector2(320,0),jitter=0)
         rage=w.spawn_enemy(BASIC,Vector2(440,0),jitter=0);rage.empower(SPEED)
         target=w.spawn_enemy(BASIC,Vector2(600,0),jitter=0)
-        w.rebuild_spatial_index();p=red_shot();w._advance_projectile(p,.8)
+        w.rebuild_spatial_index();p=red_shot();advance_projectile(w, p,.8)
         self.assertFalse(p.alive);self.assertTrue(target.is_empowered)
         self.assertEqual(target.health,100)
         self.assertEqual(red.health,120);self.assertEqual(boss.health,900)
         self.assertFalse(red.is_empowered);self.assertFalse(boss.is_empowered)
-        p=red_shot();w._advance_projectile(p,.8)
+        p=red_shot();advance_projectile(w, p,.8)
         self.assertTrue(p.alive);self.assertEqual(target.health,100)
 
     def test_elite_and_prismatic_rewards_stack_with_rage(self):
@@ -77,11 +79,11 @@ class RageTests(unittest.TestCase):
     def test_nearest_collision_walls_and_player_still_block(self):
         w=world((ObstacleDef(Rect(140,-50,50,100),0),))
         e=w.spawn_enemy(BASIC,Vector2(400,0),jitter=0)
-        w.rebuild_spatial_index();p=red_shot();w._advance_projectile(p,.8)
+        w.rebuild_spatial_index();p=red_shot();advance_projectile(w, p,.8)
         self.assertFalse(p.alive);self.assertFalse(e.is_empowered)
         w=world();w.player.position=Vector2(150,0)
         e=w.spawn_enemy(BASIC,Vector2(400,0),jitter=0)
-        w.rebuild_spatial_index();p=red_shot();w._advance_projectile(p,.8)
+        w.rebuild_spatial_index();p=red_shot();advance_projectile(w, p,.8)
         self.assertFalse(p.alive);self.assertEqual(w.player.health,88)
         self.assertFalse(e.is_empowered)
 
@@ -94,7 +96,7 @@ class RageTests(unittest.TestCase):
             self.assertTrue(all(p.empowers_basic is expected for p in enemy.outbox))
         target=w.spawn_enemy(BASIC,Vector2(400,0),jitter=0)
         w.rebuild_spatial_index()
-        p=red_shot();p.empowers_basic=False;w._advance_projectile(p,.8)
+        p=red_shot();p.empowers_basic=False;advance_projectile(w, p,.8)
         self.assertFalse(target.is_empowered);self.assertTrue(p.alive)
 
     def test_sprite_swap_and_combined_tags_render(self):
@@ -102,12 +104,12 @@ class RageTests(unittest.TestCase):
         w=world();e=w.spawn_enemy(BASIC,w.player.position+Vector2(120,0),jitter=0,is_elite=True)
         state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
         state.enter();state.update(.01)
-        old=state._animators[e.id]
-        e.empower(SPEED);state._update_animations(.01,Vector2(),False)
-        self.assertIsNot(state._animators[e.id],old)
-        self.assertEqual(state._animator_types[e.id],'Rage Basic')
+        old=state.match_view._animators[e.id]
+        e.empower(SPEED);state.match_view.update(.01, [(False, False)])
+        self.assertIsNot(state.match_view._animators[e.id],old)
+        self.assertEqual(state.match_view._animator_types[e.id],'Rage Basic')
         state.draw(pygame.display.get_surface())
-        w.damage_enemy(e,e.health);state._update_animations(.01,Vector2(),False)
+        w.damage_enemy(e,e.health);state.match_view.update(.01, [(False, False)])
         state.draw(pygame.display.get_surface())
 
 

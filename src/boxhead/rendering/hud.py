@@ -2,7 +2,7 @@
 import math
 import pygame
 from boxhead.rendering.catalog import catalog
-from boxhead.game.augments.rules import Rarity
+from boxhead.game.augments.catalog import Rarity
 from boxhead.game.rounds import Phase
 from boxhead.rendering.icons import ICONS
 _TEXT = (225,230,237)
@@ -125,7 +125,7 @@ class HUD:
 
         label = self._font.render(f"Loadout: {player.weapon.name}", True, _ACCENT)
         rect = label.get_rect(midbottom=(width // 2, surface.get_height() - 12))
-        surface.blit(self._scale(self._weapon_icons[player.weapon_slot], (28,28)),
+        surface.blit(self._scale(self._weapon_icons[player.selected_slot], (28,28)),
                      (rect.left - 36, rect.centery - 14))
         surface.blit(label, rect)
 

@@ -2,8 +2,9 @@
 from dataclasses import dataclass
 
 from boxhead.rendering.icons import augment_icon, shop_icon
-from boxhead.game.augments.rules import AUGMENTS, DEFAULT_OFFER, Rarity
-from boxhead.game.enemies.enemy import BASIC, RED, BOSS
+from boxhead.game.augments.catalog import AUGMENTS, Rarity
+from boxhead.game.augments.offers import DEFAULT_OFFER
+from boxhead.game.enemies.definitions import BASIC, RED, BOSS
 from boxhead.game.weapons.definitions import WEAPONS
 from boxhead.game.rounds import DEFAULT_ROUNDS
 from boxhead.shop import UPGRADES
