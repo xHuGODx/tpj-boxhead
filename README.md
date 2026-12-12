@@ -202,10 +202,17 @@ the game and exercise the affected feature when checking a change.
 ```text
 src/boxhead/
 ├── app.py            # Composition and navigation
-├── core/             # FSM, commands, events, geometry and sprite catalog
-├── world/            # Runs, combat, rounds, progression and results
-├── presentation/     # HUD and shared sprite drawing
-├── states/           # Input and screens
+├── core/             # State machine, commands and event queue
+├── game/             # Match, player, rounds, progression and training rules
+│   ├── augments/     # Catalog, effects, inventory and offers
+│   ├── collisions/   # Geometry and terrain queries
+│   ├── enemies/      # Enemy types, AI states, movement and navigation
+│   ├── maps/         # Arena definitions, generated terrain and barrels
+│   └── weapons/      # Weapon definitions, arsenal, firing and impacts
+├── screens/          # Input, menus and screen transitions
+├── rendering/        # Match view, camera, HUD and sprites
+├── network/          # TCP transport, co-op session and guest snapshots
+├── audio.py          # Sound playback and background music
 ├── profile.py        # JSON persistence and atomic commits
 └── shop.py           # Purchases and permanent upgrades
 assets/               # Manifest, spritesheets and crops

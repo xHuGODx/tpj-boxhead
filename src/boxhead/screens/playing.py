@@ -4,31 +4,19 @@ from collections.abc import Callable
 
 import pygame
 
-from boxhead.core.events import EventQueue
-from boxhead.core.state import State, StateMachine
+from boxhead.core.state import State
 from boxhead.game.match import Match
 from boxhead.rendering.match_view import MatchView
-
-CONTROL_KEYS = (pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d, pygame.K_SPACE)
-
-
-def read_controls(pressed):
-    return (
-        int(pygame.K_d in pressed) - int(pygame.K_a in pressed),
-        int(pygame.K_s in pressed) - int(pygame.K_w in pressed),
-        pygame.K_SPACE in pressed,
-    )
+from boxhead.screens.controls import CONTROL_KEYS, read_controls
 
 
 class PlayingState(State):
     def __init__(
         self,
-        machine: StateMachine,
-        events: EventQueue,
+        world: Match,
         on_pause: Callable[[State], None],
         on_game_over: Callable[[Match], None],
         viewport: tuple[int, int] = (1100, 700),
-        world: Match | None = None,
         on_augment_choice: Callable[[State], None] | None = None,
         match_view: MatchView | None = None,
     ) -> None:
@@ -36,7 +24,7 @@ class PlayingState(State):
         self._on_game_over = on_game_over
         self._on_augment_choice = on_augment_choice or (lambda state: None)
 
-        self._world = world if world is not None else Match(events=events)
+        self._world = world
         self.match_view = match_view if match_view is not None else MatchView(self._world, viewport)
         self._pressed: set[int] = set()
 

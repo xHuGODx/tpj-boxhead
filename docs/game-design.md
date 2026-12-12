@@ -211,7 +211,7 @@ seta; o indicador é apenas visual e não muda a posição nem a IA dos inimigos
 
 - O menu oferece Arena, Ruínas e Terras infinitas, com miniaturas. As duas arenas
   têm layouts abertos distintos, limites e zonas de spawn alcançáveis. O mesmo
-  World gere combate, rondas, XP e augments em todos os mapas.
+  `Match` coordena combate, rondas, XP e augments em todos os mapas.
 - Repetir cria um mundo novo no mapa selecionado. Voltar ao menu permite escolher
   outro mapa. O resumo identifica o mapa da partida.
 - Terras infinitas usa chunks de 768 unidades, com vizinhança 5×5 (25 chunks).

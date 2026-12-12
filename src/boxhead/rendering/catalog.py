@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pygame
 
-from boxhead.rendering.assets import ASSETS_ROOT, load_image
+from boxhead.config import ASSETS_ROOT
+from boxhead.rendering.assets import load_image
 from boxhead.rendering.spritesheet import cut_grid
 
 

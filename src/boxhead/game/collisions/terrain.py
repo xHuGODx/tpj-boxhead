@@ -2,9 +2,11 @@
 """Shared obstacle queries and movement constraints for the game terrain."""
 from collections import deque
 
-from pygame import Vector2
+from pygame import Rect, Vector2
 
-from boxhead.game.collisions.geometry import circle_aabb, circle_circle, segment_circle_hit, swept_circle_aabb_hit
+from boxhead.game.collisions.geometry import (
+    Contact, circle_aabb, circle_circle, segment_circle_hit, swept_circle_aabb_hit,
+)
 from boxhead.game.maps.definitions import ObstacleDef
 from boxhead.game.maps.terrain import Terrain
 
@@ -18,12 +20,14 @@ def _clamp_to_arena(terrain: Terrain, position: Vector2, radius: float) -> None:
     position.x = max(area.left + radius, min(position.x, area.right - radius))
     position.y = max(area.top + radius, min(position.y, area.bottom - radius))
 
-def obstacle_contact(position: Vector2, radius: float, obstacle: ObstacleDef):
+
+def obstacle_contact(position: Vector2, radius: float, obstacle: ObstacleDef) -> Contact | None:
     if obstacle.circular:
         return circle_circle(
             position, radius, Vector2(obstacle.rect.center), obstacle.rect.width / 2 + radius
         )
     return circle_aabb(position, radius, obstacle.rect)
+
 
 def constrain(terrain: Terrain, position: Vector2, radius: float) -> None:
     """Mantém um círculo dentro da arena e fora dos obstáculos (jogador e inimigos)."""
@@ -48,16 +52,28 @@ def obstacle_hit(start: Vector2, end: Vector2, obstacle: ObstacleDef, radius: fl
         )
     return swept_circle_aabb_hit(start, end, radius, obstacle.rect)
 
+
+def _circle_inside(area: Rect, point: Vector2, radius: float) -> bool:
+    return (area.left + radius <= point.x <= area.right - radius
+            and area.top + radius <= point.y <= area.bottom - radius)
+
+
+def clear_point(terrain: Terrain, point: Vector2, radius: float) -> bool:
+    return _circle_inside(terrain.playable_bounds, point, radius) and all(
+        obstacle_contact(point, radius, obstacle) is None for obstacle in terrain.obstacles
+    )
+
+
+def clear_segment(terrain: Terrain, start: Vector2, end: Vector2, radius: float = 0) -> bool:
+    return all(obstacle_hit(start, end, obstacle, radius) is None for obstacle in terrain.obstacles)
+
+
 def growth_position(terrain: Terrain, start: Vector2, old: float, new: float) -> Vector2 | None:
     """Reachable positions with the old radius; growth needs a clear new circle."""
     area = terrain.playable_bounds
     if new * 2 > min(area.width, area.height):
         return None
-    def fits(point, radius):
-        return (area.left + radius <= point.x <= area.right - radius
-                and area.top + radius <= point.y <= area.bottom - radius
-                and all(obstacle_contact(point, radius, o) is None for o in terrain.obstacles))
-    if fits(start, new):
+    if clear_point(terrain, start, new):
         return Vector2(start)
     queue = deque([(Vector2(start), (0, 0))])
     seen = {(0, 0)}
@@ -69,11 +85,11 @@ def growth_position(terrain: Terrain, start: Vector2, old: float, new: float) ->
                 continue
             seen.add(key)
             nxt = start + Vector2(key)*16
-            if not fits(nxt, old):
+            if not clear_point(terrain, nxt, old):
                 continue
-            if any(obstacle_hit(point, nxt, o, old) is not None for o in terrain.obstacles):
+            if not clear_segment(terrain, point, nxt, old):
                 continue
-            if fits(nxt, new):
+            if clear_point(terrain, nxt, new):
                 return nxt
             queue.append((nxt, key))
     return None

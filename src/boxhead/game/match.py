@@ -1,12 +1,8 @@
 """Mundo: arena, jogador, inimigos e projéteis; não conhece Surface.
 
-Ordem de um tick (`update`), para a simulação ser previsível:
-  1. cooldowns do jogador
-  2. inimigos: FSM, movimento, separação, obstáculos
-  3. projéteis: movimento varrido e acertos (publica `EnemyKilled`)
-  4. remoção de mortos/expirados
-  5. diretor de rondas (spawns, `RoundStarted`/`RoundEnded`)
-Os eventos publicados são despachados pelo estado de partida depois do tick.
+Solo e host chamam `step` para aplicar movimento e disparos, avançar a simulação
+e despachar os eventos. O tick atualiza terreno, jogadores, inimigos, projéteis,
+efeitos e rondas, por esta ordem. O desenho lê o resultado do tick.
 """
 
 from __future__ import annotations
@@ -23,7 +19,7 @@ from boxhead.core.events import (
     EnemyKilled, EventQueue, PlayerDied, RoundCompleted, RoundStarted, RunFinished, make_counter,
 )
 from boxhead.game.collisions.geometry import SpatialGrid, circle_circle
-from boxhead.game.collisions.terrain import constrain, growth_position, obstacle_contact, obstacle_hit
+from boxhead.game.collisions.terrain import clear_point, clear_segment, constrain, growth_position
 from boxhead.game.augments.attributes import Modifiers
 from boxhead.game.augments.catalog import Augment
 from boxhead.game.augments.offers import (
@@ -44,6 +40,7 @@ from boxhead.game.sound import CUE_LIFETIME, SoundCue
 from boxhead.game.stats import RunStats
 from boxhead.game.maps.terrain import create_terrain
 from boxhead.game.enemies.navigation import Navigator
+from boxhead.game.enemies.movement import update_enemy
 from boxhead.game.enemies.states import ChaseState
 from boxhead.game.maps.barrels import Barrels
 from boxhead.game.weapons.firing import fire_salvo
@@ -300,11 +297,7 @@ class Match:
         return enemy
 
     def can_spawn_at(self, position: Vector2, radius: float) -> bool:
-        area = self.map.playable_bounds
-        if not (area.left + radius <= position.x <= area.right - radius
-                and area.top + radius <= position.y <= area.bottom - radius):
-            return False
-        if any(obstacle_contact(position, radius, o) is not None for o in self.map.obstacles):
+        if not clear_point(self.map, position, radius):
             return False
         return not any(e.alive and circle_circle(position, radius, e.position, e.radius)
                        for e in self.enemies)
@@ -353,17 +346,14 @@ class Match:
 
     def line_of_sight(self, start: Vector2, end: Vector2) -> bool:
         """True se nenhum obstáculo está entre os dois pontos."""
-        return all(
-            obstacle_hit(start, end, obstacle) is None
-            for obstacle in self.map.obstacles
-        )
+        return clear_segment(self.map, start, end)
 
     def add_fx(self, kind: str, position: Vector2, radius: float, duration: float) -> None:
         self.fx.append(Fx(kind, Vector2(position), radius, duration, duration))
         if kind in ("explosion", "round_explosion", "barrel_explosion"):
-            self._emit_sound("explosion", position)
+            self.emit_sound("explosion", position)
 
-    def _emit_sound(self, kind: str, position: Vector2) -> None:
+    def emit_sound(self, kind: str, position: Vector2) -> None:
         self.sound_cues.append(SoundCue(self._next_sound_id(), kind, Vector2(position), self.elapsed))
 
     def rebuild_spatial_index(self) -> None:
@@ -378,34 +368,7 @@ class Match:
                 self._grid.insert(enemy, Rect(x - r, y - r, 2 * r, 2 * r))
 
     def _update_enemy(self, enemy: Enemy, dt: float) -> None:
-        live = self.live_players
-        if not enemy.alive or not live:
-            return
-        target = min(live, key=lambda player: enemy.position.distance_squared_to(player.position))
-        enemy.steering = self.navigator.direction(enemy.id, enemy.position, target.position, enemy.radius)
-        enemy.can_see = self.line_of_sight(enemy.position, target.position)
-        was_swinging = enemy.state_name == "attack"
-        enemy.update(dt, target)
-        if enemy.outbox:  # disparos novos (inimigos à distância)
-            self._emit_sound("boss_burst" if enemy.is_boss else "red_fireball", enemy.position)
-            self.projectiles.extend(enemy.outbox)
-            enemy.outbox.clear()
-        elif was_swinging and enemy.state_name == "recovery":
-            self._emit_sound("zombie_swing", enemy.position)
-        # Separação: cada um recua metade da sobreposição; o par resolve-se em conjunto.
-        r = int(enemy.radius) + 4
-        x, y = int(enemy.position.x), int(enemy.position.y)
-        for other in self._grid.query(Rect(x - r, y - r, 2 * r, 2 * r)):
-            if other is enemy or not other.alive:
-                continue
-            contact = circle_circle(enemy.position, enemy.radius, other.position, other.radius)
-            if contact:
-                enemy.position += contact.push_out * 0.5
-        for player in self.live_players:
-            contact = circle_circle(enemy.position, enemy.radius, player.position, player.radius)
-            if contact:
-                enemy.position += contact.push_out
-        constrain(self.map, enemy.position, enemy.radius)
+        update_enemy(self, enemy, dt)
 
     # ------------------------------------------------------------------ projéteis
 

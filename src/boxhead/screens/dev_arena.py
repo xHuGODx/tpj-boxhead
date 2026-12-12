@@ -24,10 +24,10 @@ BUTTONS = {
 
 
 class DevArenaState(PlayingState):
-    def __init__(self, machine, on_pause, on_menu, viewport=(1100, 700)):
+    def __init__(self, on_pause, on_menu, viewport=(1100, 700)):
         world = TrainingWorld(viewport=viewport)
-        super().__init__(machine, world.events, on_pause, lambda w: on_menu(),
-                         viewport=viewport, world=world, match_view=TrainingView(world, viewport))
+        super().__init__(world, on_pause, lambda w: on_menu(),
+                         viewport=viewport, match_view=TrainingView(world, viewport))
         self.on_menu = on_menu
         self.editor_open = True
         self.cursor = 0

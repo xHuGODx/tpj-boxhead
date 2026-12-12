@@ -142,7 +142,7 @@ class App:
         assert self._machine is not None
         # Training owns a separate event queue and is never an active credited run.
         self._machine.change(DevArenaState(
-            self._machine, self._pause_training, self._to_menu, self.config.window_size,
+            self._pause_training, self._to_menu, self.config.window_size,
         ))
 
     def _pause_training(self, state: State) -> None:
@@ -162,7 +162,7 @@ class App:
     def _to_network_coop(self, *, host: bool) -> None:
         assert self._machine is not None
         self._machine.change(NetworkCoopState(
-            self._machine, self.profile, self._to_menu, self._save_network_result,
+            self.profile, self._to_menu, self._save_network_result,
             self.config.window_size, host=host, seed=self.config.seed,
         ))
 
@@ -211,12 +211,10 @@ class App:
         )
         self._active_world = world
         playing = PlayingState(
-            self._machine,
-            self._events,
+            world,
             on_pause=self._pause,
             on_game_over=self._game_over,
             viewport=self.config.window_size,
-            world=world,
             on_augment_choice=self._open_augment_choices,
         )
         self._machine.change(playing)

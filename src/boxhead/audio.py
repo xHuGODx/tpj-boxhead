@@ -4,7 +4,7 @@ import logging
 
 import pygame
 
-from boxhead.rendering.assets import ASSETS_ROOT
+from boxhead.config import ASSETS_ROOT
 from boxhead.game.sound import CUE_LIFETIME
 
 logger = logging.getLogger(__name__)

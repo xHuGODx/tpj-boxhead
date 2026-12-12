@@ -57,7 +57,7 @@ def snapshot(world, animations, offer, paused):
         "bodies": [[*b.position, b.radius, b.color] for b in world.bodies],
         "fx": [[f.kind, *f.position, f.radius, f.ttl, f.duration] for f in world.fx],
         "sounds": [[c.sequence, c.kind, *c.position, c.at] for c in world.sound_cues],
-        "burning": sorted(world.burning_enemy_ids),
+        "burning": sorted({burn.enemy.id for runner in world.runners for burn in runner.combat.burns.values()}),
         "bounds": list(world.map.bounds),
         "walls": [[*o.rect, o.sprite_index, o.circular] for o in world.map.obstacles],
         "deco": [[*d.position, d.sprite_index] for d in world.map.decorations],

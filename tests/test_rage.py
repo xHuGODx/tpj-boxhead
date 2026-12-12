@@ -102,7 +102,7 @@ class RageTests(unittest.TestCase):
     def test_sprite_swap_and_combined_tags_render(self):
         from boxhead.screens.playing import PlayingState
         w=world();e=w.spawn_enemy(BASIC,w.player.position+Vector2(120,0),jitter=0,is_elite=True)
-        state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
+        state=PlayingState(w,lambda s:None,lambda w:None)
         state.enter();state.update(.01)
         old=state.match_view._animators[e.id]
         e.empower(SPEED);state.match_view.update(.01, [(False, False)])

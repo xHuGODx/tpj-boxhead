@@ -3,6 +3,10 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+_PACKAGE_DIR = Path(__file__).resolve().parent
+_PACKAGED_ASSETS = _PACKAGE_DIR / "data"
+ASSETS_ROOT = _PACKAGED_ASSETS if _PACKAGED_ASSETS.exists() else _PACKAGE_DIR.parents[1] / "assets"
+
 
 @dataclass(frozen=True)
 class AppConfig:

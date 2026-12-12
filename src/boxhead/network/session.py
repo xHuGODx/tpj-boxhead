@@ -6,7 +6,7 @@ from time import monotonic
 
 from pygame import Vector2
 
-from boxhead.rendering.assets import ASSETS_ROOT
+from boxhead.config import ASSETS_ROOT
 from boxhead.profile import Profile
 from boxhead.shop import UPGRADES, UPGRADES_BY_ID, owned_weapons, profile_modifiers
 from boxhead.game.augments.catalog import AUGMENTS

@@ -1,7 +1,7 @@
 # Mapeamento de ícones
 
 Revisto visualmente a partir dos sprites locais. A implementação partilhada está em
-`src/boxhead/presentation/icons.py`; cartas, HUD e loja usam identificadores explícitos,
+`src/boxhead/rendering/icons.py`. Cartas, HUD e loja usam identificadores explícitos,
 sem fallback silencioso para o primeiro ícone. As labels do manifest acompanham o mapa.
 
 Existem apenas 12 símbolos no atlas dos augments: alguns efeitos partilham um símbolo

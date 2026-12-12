@@ -12,11 +12,11 @@ from boxhead.network.transport import ConnectionLost
 from boxhead.rendering.augment_cards import AugmentCards
 from boxhead.rendering.build_panel import BuildPanel
 from boxhead.rendering.match_view import MatchView
-from boxhead.screens.playing import read_controls
+from boxhead.screens.controls import read_controls
 
 
 class NetworkCoopState(State):
-    def __init__(self, machine, profile, on_back, on_result, viewport, *, host, seed=None):
+    def __init__(self, profile, on_back, on_result, viewport, *, host, seed=None):
         self.on_back = on_back
         self.viewport = viewport
         self.view = None

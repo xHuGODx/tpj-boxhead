@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
-
 import pygame
 
-logger = logging.getLogger(__name__)
+from boxhead.config import ASSETS_ROOT
 
-_PACKAGED = Path(__file__).resolve().parent.parent / "data"
-ASSETS_ROOT = _PACKAGED if _PACKAGED.exists() else Path(__file__).resolve().parents[3] / "assets"
+logger = logging.getLogger(__name__)
 
 
 def load_image(

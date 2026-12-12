@@ -104,7 +104,7 @@ class TrainingTests(unittest.TestCase):
 
     def test_editor_controls_pause_simulation_and_render(self):
         from boxhead.screens.dev_arena import DevArenaState
-        state = DevArenaState(None, lambda s: None, lambda: None)
+        state = DevArenaState(lambda s: None, lambda: None)
         state.enter()
         state.query = 'Split Chamber'
         state.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_SPACE))

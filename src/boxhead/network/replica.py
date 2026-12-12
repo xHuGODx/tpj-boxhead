@@ -161,10 +161,10 @@ class ReplicaMatch:
         self.map = ReplicaTerrain(map_definition)
         starts = (map_definition.player_start,
                   map_definition.player_start + Vector2(map_definition.partner_start_offset))
+        slots = {weapon.name: index for index, weapon in enumerate(WEAPONS)}
         self.players = tuple(
-            ReplicaPlayer(Vector2(position), slot, WEAPONS[slot].starting_ammo)
+            ReplicaPlayer(Vector2(position), slots[name], WEAPONS[slots[name]].starting_ammo)
             for position, name in zip(starts, weapons, strict=True)
-            for slot in (next(i for i, weapon in enumerate(WEAPONS) if weapon.name == name),)
         )
         self.runners = tuple(ReplicaRunner(player) for player in self.players)
         self.director = ReplicaRound()

@@ -172,7 +172,7 @@ class ExpansionTests(unittest.TestCase):
         from boxhead.rendering.augment_cards import AugmentCards
         from boxhead.rendering.catalog import catalog
         screen=pygame.display.get_surface()
-        w=world(); state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
+        w=world(); state=PlayingState(w,lambda s:None,lambda w:None)
         state.enter(); state.update(.01); state.draw(screen)
         cards=AugmentCards()
         for a in AUGMENTS:
@@ -262,7 +262,7 @@ class ExpansionTests(unittest.TestCase):
             if w.inventory.is_eligible(a,['Pistol']):
                 w.inventory.add(a,['Pistol'])
         w.player.set_modifiers(w.inventory.modifiers);w.runners[0].sync_behaviors()
-        state=PlayingState(None,w.events,lambda s:None,lambda w:None,world=w)
+        state=PlayingState(w,lambda s:None,lambda w:None)
         state.enter();state.update(.01)
         resumed=[]
         pause=PausedState(state,resumed.append,lambda:None);pause.enter()
@@ -283,7 +283,7 @@ class ExpansionTests(unittest.TestCase):
         nested.handle_event(pygame.event.Event(pygame.KEYDOWN,key=pygame.K_ESCAPE))
         self.assertIs(resumed[-1],selection)
         empty=world()
-        e=PlayingState(None,empty.events,lambda s:None,lambda w:None,world=empty);e.enter()
+        e=PlayingState(empty,lambda s:None,lambda w:None);e.enter()
         p=PausedState(e,lambda s:None,lambda:None);p.enter();p.draw(pygame.Surface((1100,700)))
 
     def test_encyclopedia_catalog_search_navigation_and_readonly_profile(self):
