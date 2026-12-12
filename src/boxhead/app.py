@@ -10,6 +10,7 @@ from boxhead.config import AppConfig
 from boxhead.core.catalog import catalog
 from boxhead.core.events import EventQueue
 from boxhead.core.state import State, StateMachine
+from boxhead.presentation.audio import start_background_music
 from boxhead.presentation.display import Display
 from boxhead.profile import LoadStatus, Profile, ProfileStore, default_profile_path
 from boxhead.shop import profile_modifiers, purchase, owned_weapons, refund_legacy_weapon_upgrades
@@ -295,6 +296,7 @@ class App:
             clock = pygame.time.Clock()
             machine = StateMachine(self._make_menu())
             self._machine = machine
+            start_background_music()
             self._running = True
             frames = 0
             while self._running and (max_frames is None or frames < max_frames):

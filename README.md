@@ -17,8 +17,9 @@ three weapons, two enemy types, a boss, rounds, XP, augments and permanent upgra
 The menu, pause, map and augment selection, and game-over screens are connected.
 Run results are immutable and rewards are saved once per run. Sprites are bundled
 with the installable package. Enemies use local navigation and explicit
-attack/recovery/death states. Explosions, enemy attacks and player footsteps have
-short sound effects. Final gameplay balancing is still pending.
+attack/recovery/death states. Background music loops across screens while
+explosions, enemy attacks and player shots have their own effects.
+Final gameplay balancing is still pending.
 
 ## Run
 

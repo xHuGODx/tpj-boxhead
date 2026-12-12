@@ -33,8 +33,12 @@ part of game startup. Original files remain unchanged by the retouching pass.
   game can run outside the checkout.
 - The supplied pack includes synthesized animations and possible halos/seams.
 - `audio/` contains original synthesized WAV effects for explosions, enemy
-  attacks, two alternating footsteps and a distinct shot for each player weapon.
+  attacks and a distinct shot for each player weapon.
   The mixer loads them at match setup and applies distance and stereo balance.
+- `audio/zombie-main-music.ogg` is *Chill Main Menu music* by Augmentality
+  (Brandon Morris), downloaded from [OpenGameArt](https://opengameart.org/content/chill-main-menu-music)
+  and used under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+  Pygame streams it as a loop at low volume across menus and matches.
 
 ## Export inventory
 

@@ -170,8 +170,7 @@ class PlayingState(State):
         local = self._world.players[self.player_index]
         target = local.position if local.alive else self._world.team_center
         self._camera.follow(target, dt, CAMERA_SPEED)
-        self._audio.update(self._world.sound_cues, self._world.elapsed,
-                           target, local.position if local.alive and dt > 0 else None)
+        self._audio.update(self._world.sound_cues, self._world.elapsed, target)
         for index, (moving, fired) in enumerate(animations[1:], 1):
             self._update_player_animation(index, dt, Vector2(int(moving), 0), fired)
         moving, fired = animations[0]
