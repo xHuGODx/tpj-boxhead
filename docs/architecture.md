@@ -103,10 +103,10 @@ descrita como Decorator se não implementar esse contrato.
 1. O combate reduz a vida a zero e marca a morte uma única vez.
 2. Publica `EnemyKilled` com identificador, recompensas e arma de origem. `AmmoDrops`
    sorteia uma caixa na posição da morte.
-3. Uma fila processa os eventos num ponto definido do tick, por ordem documentada.
-4. Os subscritores atribuem XP e moeda. O diretor de ronda consulta o número de inimigos vivos.
-5. Level-ups e recompensas de ronda enfileiram escolhas e interrompem a simulação
-   antes do tick seguinte. A recompensa de ronda guarda a arma do golpe final.
+3. Na fase `CLEARING`, o diretor publica `RoundCompleted` quando já não há inimigos vivos.
+4. No fim do passo, `Match.step` despacha a fila. Os subscritores atribuem XP e moeda.
+5. Level-ups e recompensas de ronda enfileiram escolhas. Cada participante recebe
+   a recompensa de ronda para a sua arma equipada.
 6. A morte do jogador tem prioridade sobre abrir uma seleção de augments.
 
 Eventos produzidos durante o despacho ficam para a geração seguinte do mesmo
@@ -180,21 +180,22 @@ opção para formas convexas, não uma obrigação para todas as colisões.
 
 ## Armas, rondas e escolha de augments
 
-`Match.apply(Shoot)` chama `Player.try_fire`. O jogador verifica se está vivo e
-o seu `Arsenal` verifica cadência e munições. `Arsenal` guarda arma selecionada,
-desbloqueios, reservas e cooldowns por arma e por jogador. `WeaponDef` guarda a
-cadência base e os valores imutáveis de desbloqueio, capacidade e abastecimento.
+`Match.fire_held` usa `Arsenal.held_shots` e `Player.try_fire` para o disparo contínuo.
+`Arsenal` guarda a seleção, as munições e os cooldowns de cada jogador.
+`WeaponDef` define a cadência base, a reserva inicial, a capacidade e o abastecimento.
+Cada jogador escolhe uma arma para a partida. A Dev Arena permite trocar de arma
+e funciona sem rondas.
 
 `AmmoDrops` gere sorteio, limite de ativos, duração e recolha de caixas através
-da geometria partilhada. `MatchView` desenha caixas e o HUD lê reservas e armas
-bloqueadas. `Match` coordena a atualização dos componentes da partida.
+da geometria partilhada. `MatchView` desenha caixas e o HUD lê as reservas.
+`Match` coordena a atualização dos componentes da partida.
 
 `Match` subscreve `RoundStarted` e `RoundCompleted` pelo mesmo ciclo de entrada/saída
-dos outros observadores. O primeiro desbloqueia armas. O segundo enfileira uma
-`AugmentChoice` para a arma do golpe final. A fila de `Progression` guarda metadados
-em vez de apenas contar escolhas. A App reutiliza o estado de seleção para os dois
-tipos; o catálogo limita as ofertas de ronda à arma indicada. Projéteis e ganchos
-de morte transportam a origem do dano, preservada por ricochetes e explosões.
+dos outros observadores. Ao iniciar uma ronda, `Match` tenta reanimar o parceiro
+caído em co-op. Ao concluir uma ronda, `RoundDirector` publica apenas o número
+da ronda. `Match._on_round_completed` consulta a arma de cada participante e
+chama `Progression.reward_round`. A fila guarda o número da ronda e a arma
+na escolha individual. A mesma regra serve o modo a solo e o cooperativo.
 
 `RoundDirector` gere orçamento e fases. `Match.can_spawn_at` verifica geometria e
 ocupação. Um spawn adiado não consome orçamento. As curvas e limites de carga estão

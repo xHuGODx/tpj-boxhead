@@ -150,15 +150,14 @@ are refunded once on startup.
 
 A successful trigger pull consumes one bullet or shell; shotgun pellets share a
 single shell. There are no magazines or reload controls. Each killed enemy has a
-35% chance to drop an ammo crate at its position. Walk over it to replenish all
-unlocked weapons, up to their capacities. Crates remain on the ground if every
+35% chance to drop an ammo crate at its position. Walk over it to replenish the
+equipped weapon of each player. Crates remain on the ground if every
 reserve is full, expire after 60 seconds of gameplay, and pause with the game.
 
-Completing a round pauses the game for one additional augment choice: three gray
-augments for the weapon that killed the final enemy. This reward is separate from
-XP level-ups; simultaneous rewards are queued and resolved one at a time. Bullets
-and ricochets retain their firing weapon after switching, and chain explosions
-inherit their triggering weapon. Independent orbital kills credit the active weapon.
+Completing a round gives each player one extra choice of three gray augments
+for their equipped weapon, regardless of who scored the last kill. This works
+the same way in solo and co-op. Round rewards and XP level-ups are queued
+separately and resolved one at a time.
 All run augments stack without limits. Damage, fire rate, pellet count, range and
 movement speed have no upper stat caps. Permanent shop upgrades retain their
 individual level limits. Ammo and round rewards reset with each new run; weapon

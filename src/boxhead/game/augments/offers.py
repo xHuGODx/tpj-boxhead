@@ -58,7 +58,7 @@ def draw_weapon_offer(
     catalog: Sequence[Augment], inventory: AugmentInventory,
     available_weapons: Iterable[str], weapon: str, rng: random.Random,
 ) -> Offer:
-    """Bónus de ronda: só a arma do golpe final.
+    """O bónus de ronda oferece augments da arma equipada pelo jogador.
 
     Todos os augments podem acumular sem limite, incluindo nos level-ups.
     """

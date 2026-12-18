@@ -81,7 +81,6 @@ class Match:
         self.result: RunResult | None = None
         self._death_published = False
         self._listening = False
-        self.last_kill_weapon: str | None = None
         self.ammo_notice_left = 0.0
         self.ammo_drops = AmmoDrops(ammo_drops)
         # `base_modifiers`: a base da partida (melhorias permanentes do perfil). Os augments
@@ -168,7 +167,6 @@ class Match:
         self._listening = False
 
     def _on_round_started(self, event: RoundStarted) -> None:
-        self.last_kill_weapon = None
         live = self.live_players
         if not self.coop or len(live) != 1:
             return
@@ -191,10 +189,7 @@ class Match:
 
     def _on_round_completed(self, event: RoundCompleted) -> None:
         for runner in self.runners:
-            player = runner.player
-            weapon = player.weapon.name if self.coop else (event.weapon_name or player.weapon.name)
-            if player.arsenal.is_unlocked(weapon):
-                runner.progression.reward_round(event.round_number, weapon)
+            runner.progression.reward_round(event.round_number, runner.player.weapon.name)
 
     # ------------------------------------------------------------------ augments
 
@@ -314,7 +309,6 @@ class Match:
             return False
         runner = self.runners[player_index]
         weapon_name = weapon_name or runner.player.weapon.name
-        self.last_kill_weapon = weapon_name
         d = enemy.definition
         if enemy.is_boss:
             for projectile in self.projectiles:

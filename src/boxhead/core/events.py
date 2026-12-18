@@ -39,7 +39,6 @@ class RoundStarted(Event):
 @dataclass(frozen=True)
 class RoundCompleted(Event):
     round_number: int
-    weapon_name: str | None = None
 
 
 # Nome antigo mantido para consumidores existentes; é o mesmo tipo de evento.

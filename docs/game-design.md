@@ -9,7 +9,7 @@
 - Três armas: pistola grátis; SMG e shotgun compradas permanentemente na loja,
   selecionáveis desde a ronda 1. Q/E na escolha de mapa seleciona a única arma da partida.
 - Munições finitas por arma e 35% de probabilidade de cada inimigo largar uma caixa de munições.
-- Cada ronda concluída concede uma escolha adicional de augment para a arma do golpe final.
+- Cada ronda concluída dá a cada jogador uma escolha adicional de augment para a sua arma equipada.
 - Dois inimigos iniciais: normal e vermelho inspirado no original.
 - XP e níveis durante a partida; cada level-up pausa o jogo e apresenta três augments.
 - Cinzento: atributos de uma arma. Dourado: atributos mais fortes da personagem.
@@ -32,9 +32,9 @@ As regras seguintes permitem avançar, mas são ajustáveis durante implementaç
 | Escolha de arma | Q/E antes da partida escolhe uma arma; não é possível trocar em combate. Teclas 1/2/3 escolhem cartas nos menus de augments. |
 | Disponibilidade de armas | Pistola grátis, SMG por 250 moedas e shotgun por 400. As compras desbloqueiam opções de arma para levar desde a ronda 1. |
 | Munições | Reserva inicial/máxima/por caixa: pistola 60/180/18, SMG 120/360/60, shotgun 24/72/8. Sem carregadores/recarga. |
-| Drops | Cada morte tem 35% de chance de largar uma caixa na posição do inimigo; recolha por contacto abastece todas as armas desbloqueadas. |
+| Drops | Cada morte tem 35% de probabilidade de largar uma caixa na posição do inimigo. A recolha por contacto abastece a arma equipada de cada jogador. |
 | Rondas | Orçamento finito de inimigos por ronda; termina quando não há spawns pendentes nem inimigos vivos. |
-| Entre rondas | Escolha adicional de três augments cinzentos da arma do golpe final, seguida de intervalo curto; menus e escolhas pausam a simulação. |
+| Entre rondas | Cada jogador escolhe um de três augments cinzentos para a sua arma equipada. A simulação fica em pausa durante a escolha e depois segue-se um intervalo curto. |
 | Dificuldade | Quantidade, composição e atributos crescem por curvas configuráveis; limites de ativos controlam carga sem terminar as rondas. |
 | Vermelho | Mais resistente, com ataque à distância e preparação visível; confirmar o comportamento pretendido ao implementar. |
 | Boss | Um boss inicial com fases de perseguição, preparação, ataque e recuperação, nas rondas 10, 20, 30… |
@@ -167,9 +167,9 @@ Os itens marcados como não continuam por implementar.
   Armas bloqueadas não aparecem nas escolhas de level-up. Bónus de ronda só oferecem
   os cinzentos da arma alvo; todos os augments continuam disponíveis para acumular
   nas rondas infinitas.
-- Projéteis guardam a arma de origem. Ricochetes e explosões encadeadas preservam
-  essa autoria, mesmo com troca de arma. Mortes por satélites independentes usam a
-  arma ativa. `RoundCompleted` transporta a arma do último inimigo morto.
+- Projéteis, ricochetes e explosões encadeadas preservam a arma de origem do dano.
+  `RoundCompleted` transporta apenas o número da ronda. A solo e em co-op,
+  cada jogador recebe a oferta para a arma que equipou no início da partida.
 - Caixas de munições vivem até 60 segundos de simulação (máximo de 100 ativas),
   piscam nos últimos 5 segundos e desaparecem ao sair da área simulada no infinito.
   Uma caixa não é consumida se todas as reservas estiverem cheias. Pausa/seleção
