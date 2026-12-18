@@ -11,7 +11,7 @@ from collections.abc import Callable
 from collections import deque
 from dataclasses import dataclass
 
-from boxhead.core.events import EnemyKilled, EventQueue, LevelUp
+from boxhead.core.events import EnemyKilled, EventQueue
 
 
 @dataclass(frozen=True)
@@ -89,8 +89,6 @@ class Progression:
             self.level += 1
             self._choices.append(AugmentChoice(self.level))
             gained += 1
-            if self._events is not None:
-                self._events.publish(LevelUp(self.level))
         return gained
 
     def consume_choice(self) -> None:

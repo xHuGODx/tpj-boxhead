@@ -99,11 +99,9 @@ class App:
         # Recompensas já publicadas são contabilizadas antes do snapshot.
         self._events.dispatch()
         result = world.finish(reason)
-        self._events.dispatch()
         world.stop_listening()
         self._pending_results[result.run_id] = result
         self._retry_rewards()
-        world.stats.credited = result.run_id in self.profile.credited_runs
         if world is self._active_world:
             self._active_world = None
         return result

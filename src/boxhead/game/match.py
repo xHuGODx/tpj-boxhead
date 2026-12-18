@@ -14,9 +14,9 @@ from boxhead.game.result import RunReason, RunResult
 
 from pygame import Rect, Vector2
 
-from boxhead.core.commands import Command, Move, Shoot
+from boxhead.core.commands import Move
 from boxhead.core.events import (
-    EnemyKilled, EventQueue, PlayerDied, RoundCompleted, RoundStarted, RunFinished, make_counter,
+    EnemyKilled, EventQueue, PlayerDied, RoundCompleted, RoundStarted, make_counter,
 )
 from boxhead.game.collisions.geometry import SpatialGrid, circle_circle
 from boxhead.game.collisions.terrain import clear_point, clear_segment, constrain, growth_position
@@ -217,16 +217,10 @@ class Match:
         self.events.dispatch()
         return animations
 
-    def apply(self, command: Command, dt: float, player_index: int = 0) -> bool:
+    def apply(self, command: Move, dt: float, player_index: int = 0) -> bool:
         player = self.players[player_index]
         if self.result is not None or not player.alive:
             return False
-        if isinstance(command, Shoot):
-            weapon = player.try_fire()
-            if weapon is None:
-                return False
-            fire_salvo(self, weapon, player_index=player_index)
-            return True
         player.apply(command, dt)
         constrain(self.map, player.position, player.radius)
         return True
@@ -315,10 +309,12 @@ class Match:
                 if projectile.hostile and projectile.owner_id == enemy.id:
                     projectile.alive = False
         self.corpses.append(enemy)
-        self.events.publish(EnemyKilled(enemy.id, round(d.xp_reward*enemy.reward_multiplier
-                                                        * enemy.xp_reward_multiplier),
-                                        round(d.coin_reward*enemy.reward_multiplier), d.is_boss,
-                                        weapon_name, enemy.is_prismatic))
+        self.events.publish(EnemyKilled(
+            xp_reward=round(d.xp_reward * enemy.reward_multiplier * enemy.xp_reward_multiplier),
+            coin_reward=round(d.coin_reward * enemy.reward_multiplier),
+            is_boss=d.is_boss,
+            is_prismatic=enemy.is_prismatic,
+        ))
         self.ammo_drops.drop(enemy.position, self.rng)
         for behavior in tuple(runner.behaviors.values()):
             behavior.on_kill(self, enemy, chain_depth, weapon_name)
@@ -470,5 +466,4 @@ class Match:
             self.result = RunResult(self.run_id, reason, self.stats.round,
                                     self.stats.kills, self.progression.level,
                                     self.progression.total_xp, self.stats.coins, self.elapsed, self.map.name)
-            self.events.publish(RunFinished(self.result))
         return self.result

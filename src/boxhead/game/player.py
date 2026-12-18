@@ -10,7 +10,7 @@ from dataclasses import InitVar, dataclass, field
 
 from pygame import Vector2
 
-from boxhead.core.commands import Command, Move, SwitchWeapon
+from boxhead.core.commands import Move
 from boxhead.game.augments.attributes import Modifiers, derive_weapon
 from boxhead.game.weapons.definitions import WEAPONS, WeaponDef
 from boxhead.game.weapons.arsenal import Arsenal
@@ -127,13 +127,11 @@ class Player(PlayerMetrics):
         if self.alive:
             self.health = max(0.0, self.health - amount)
 
-    def apply(self, command: Command, dt: float) -> None:
-        if isinstance(command, Move) and command.direction.length_squared() > 0:
+    def apply(self, command: Move, dt: float) -> None:
+        if command.direction.length_squared() > 0:
             direction = command.direction.normalize()
             self.position += direction * self.speed * dt
             self.orientation = direction
-        elif isinstance(command, SwitchWeapon):
-            self.arsenal.select(command.slot)
 
     def try_fire(self) -> WeaponDef | None:
         if not self.alive or not self.arsenal.can_fire():

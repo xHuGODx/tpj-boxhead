@@ -6,7 +6,6 @@ import random
 from pygame import Vector2
 
 from boxhead.game.collisions.geometry import circle_circle
-from boxhead.game.weapons.arsenal import Arsenal
 
 
 @dataclass(frozen=True)
@@ -42,14 +41,10 @@ class AmmoDrops:
                 self.pickups.pop(0)
             self.pickups.append(AmmoPickup(Vector2(position), self.config.lifetime))
 
-    def update(self, dt: float, position: Vector2, radius: float, arsenal: Arsenal) -> bool:
-        return self._collect(dt, ((position, radius),), (arsenal,))
-
-    def update_team(self, dt, players) -> bool:
+    def update_team(self, dt: float, players) -> bool:
+        """Only living players collect boxes. Each box resupplies the whole team."""
         contacts = tuple((player.position, player.radius) for player in players if player.alive)
-        return self._collect(dt, contacts, tuple(player.arsenal for player in players))
-
-    def _collect(self, dt, contacts, arsenals) -> bool:
+        arsenals = tuple(player.arsenal for player in players)
         collected = False
         remaining = []
         for pickup in self.pickups:

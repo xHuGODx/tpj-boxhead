@@ -1,7 +1,7 @@
 """Definições imutáveis das armas (Type Object): dados, sem estado de instância.
 
-Cooldowns pertencem ao `Player`; reservas/desbloqueios ao seu `Arsenal`. Aqui vivem
-apenas valores partilhados, por isso todas as instâncias podem usar o mesmo objeto.
+WeaponDef define o intervalo base entre disparos. O Arsenal de cada jogador
+guarda as munições e o tempo restante até ao próximo disparo.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ class WeaponDef:
             raise ValueError("invalid spread")
         counts = (self.starting_ammo, self.max_ammo, self.pickup_ammo)
         if any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in counts):
-            raise ValueError("weapon unlock round and ammo counts must be positive integers")
+            raise ValueError("ammo counts must be positive integers")
         if self.starting_ammo > self.max_ammo:
             raise ValueError("starting ammo exceeds capacity")
 
@@ -76,5 +76,5 @@ SMG = WeaponDef(
     pickup_ammo=60,
 )
 
-# Ordem = teclas 1, 2, 3.
+# A Dev Arena usa esta ordem para as teclas 1, 2 e 3.
 WEAPONS: tuple[WeaponDef, ...] = (PISTOL, SHOTGUN, SMG)

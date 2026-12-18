@@ -24,11 +24,6 @@ class Contact:
         return -self.normal * self.penetration
 
 
-def aabb_overlap(a: Rect, b: Rect) -> bool:
-    return (a.left <= b.right and a.right >= b.left
-            and a.top <= b.bottom and a.bottom >= b.top)
-
-
 def circle_circle(
     center_a: Vector2, radius_a: float, center_b: Vector2, radius_b: float
 ) -> Contact | None:
@@ -64,11 +59,6 @@ def circle_aabb(center: Vector2, radius: float, rect: Rect) -> Contact | None:
     )
     depth, outward = min(faces, key=lambda face: face[0])
     return Contact(normal=-outward, penetration=depth + radius)
-
-
-def broad_phase(pairs: list[tuple[Rect, Rect]]) -> list[tuple[Rect, Rect]]:
-    """Filtra pares candidatos por AABB antes do narrow phase."""
-    return [(a, b) for a, b in pairs if aabb_overlap(a, b)]
 
 
 def segment_circle_hit(

@@ -39,8 +39,8 @@ flowchart TD
 ```
 
 - `screens/` traduz input de Pygame e encaminha transições. `game/match.py` recebe
-  a direção e a intenção de disparar. `Match.step` aplica comandos e avança o mesmo
-  ciclo de simulação em solo e no host cooperativo.
+  a direção e a intenção de disparar. `Match.step` cria um `Move` e passa o botão de
+  disparo a `fire_held`. O modo a solo e o host cooperativo usam o mesmo ciclo.
 - `game/` agrupa regras por funcionalidade. `RunPlayer` reúne a progressão e os
   efeitos de cada jogador da partida. A geometria usa `pygame.Vector2` e `Rect`.
 - `rendering/` reúne câmara, HUD, painéis e sprites em torno de `MatchView`. A
@@ -84,9 +84,9 @@ Os materiais da cadeira não são copiados para este repositório.
 | --- | --- | --- |
 | Game Loop | Separar eventos, atualização e desenho. | Implementado em `App`. |
 | State / FSM | Trocar comportamento por estado e centralizar transições. | Implementado nos ecrãs e IA; rondas usam estados enumerados. |
-| Command | Traduzir WASD/Espaço em intenções, com as teclas tratadas pelos ecrãs. | Mensagens de intenção interpretadas pela partida. |
+| Command | Representar a intenção de movimento sem depender das teclas. | O pedido `Move` contém a direção que `Player.apply` interpreta. |
 | Update Method | Atualizar entidades com contrato uniforme e tempo explícito. | Implementado na partida e nas entidades. |
-| Observer + Event Queue | Comunicar mortes e mudanças de ronda aos componentes interessados. | Implementado para mortes, XP, rondas e resultados. |
+| Observer + Event Queue | Comunicar mortes e mudanças de ronda aos componentes interessados. | `RunStats` contabiliza abates e moedas. Cada `Progression` calcula o XP individual. |
 | Component | Combinar vida, arma e efeitos sem uma hierarquia para cada combinação de augments. | Composição de atributos e comportamentos; sem framework ECS. |
 | Type Object | Separar a definição de arma/inimigo/augment do estado de cada instância. | Definições de armas, inimigos e augments implementadas. |
 | Flyweight | Partilhar definições e assets imutáveis entre muitos inimigos. | Frames partilhados; vida, cooldown e animação são por instância. |
@@ -101,12 +101,12 @@ descrita como Decorator se não implementar esse contrato.
 ## Fluxo de uma morte
 
 1. O combate reduz a vida a zero e marca a morte uma única vez.
-2. Publica `EnemyKilled` com identificador, recompensas e arma de origem. `AmmoDrops`
-   sorteia uma caixa na posição da morte.
+2. Publica `EnemyKilled` com XP, moedas e os indicadores de boss e inimigo prismático.
+   `AmmoDrops` sorteia uma caixa na posição da morte.
 3. Na fase `CLEARING`, o diretor publica `RoundCompleted` quando já não há inimigos vivos.
 4. No fim do passo, `Match.step` despacha a fila. Os subscritores atribuem XP e moeda.
-5. Level-ups e recompensas de ronda enfileiram escolhas. Cada participante recebe
-   a recompensa de ronda para a sua arma equipada.
+5. `Progression.add_xp` enfileira diretamente uma escolha por nível ganho. Cada
+   participante recebe a recompensa de ronda para a sua arma equipada.
 6. A morte do jogador tem prioridade sobre abrir uma seleção de augments.
 
 Eventos produzidos durante o despacho ficam para a geração seguinte do mesmo
@@ -163,10 +163,10 @@ opção para formas convexas, não uma obrigação para todas as colisões.
 - `Match` coordena a simulação. Eventos são publicados durante o tick e despachados
   por gerações depois dele; eventos produzidos no despacho são processados na geração
   seguinte, no mesmo despacho, com limite de 32 gerações. `PlayerDied` é emitido uma
-  vez; `RoundCompleted` mantém `RoundEnded` como alias de compatibilidade.
+  vez. `Match` e `RunStats` subscrevem o mesmo evento `RoundCompleted`.
 - `RunResult` é um snapshot imutável com UUID, motivo (death/abandoned/quit), ronda,
   mortes, nível, XP efetivo total, moeda e tempo de simulação. `Match.finish()` é
-  idempotente e publica `RunFinished` uma única vez. A morte tem prioridade sobre
+  idempotente e devolve sempre o primeiro resultado. A morte tem prioridade sobre
   abrir uma seleção de augments.
 - `ProfileStore.commit()` guarda uma cópia antes de publicar o estado em memória.
   Compras usam esse caminho; recompensas guardam também os IDs das partidas creditadas.
@@ -187,7 +187,8 @@ Cada jogador escolhe uma arma para a partida. A Dev Arena permite trocar de arma
 e funciona sem rondas.
 
 `AmmoDrops` gere sorteio, limite de ativos, duração e recolha de caixas através
-da geometria partilhada. `MatchView` desenha caixas e o HUD lê as reservas.
+da geometria partilhada. Em ambos os modos, só jogadores vivos recolhem caixas
+e todos os arsenais da equipa recebem munições. `MatchView` desenha as caixas.
 `Match` coordena a atualização dos componentes da partida.
 
 `Match` subscreve `RoundStarted` e `RoundCompleted` pelo mesmo ciclo de entrada/saída

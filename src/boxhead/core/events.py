@@ -5,10 +5,6 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from boxhead.game.result import RunResult
 
 
 @dataclass(frozen=True)
@@ -18,17 +14,10 @@ class Event:
 
 @dataclass(frozen=True)
 class EnemyKilled(Event):
-    enemy_id: int
     xp_reward: int
     coin_reward: int
     is_boss: bool = False
-    weapon_name: str | None = None
     is_prismatic: bool = False
-
-
-@dataclass(frozen=True)
-class LevelUp(Event):
-    level: int  
 
 
 @dataclass(frozen=True)
@@ -41,18 +30,9 @@ class RoundCompleted(Event):
     round_number: int
 
 
-# Nome antigo mantido para consumidores existentes; é o mesmo tipo de evento.
-RoundEnded = RoundCompleted
-
-
 @dataclass(frozen=True)
 class PlayerDied(Event):
     run_id: str
-
-
-@dataclass(frozen=True)
-class RunFinished(Event):
-    result: "RunResult"
 
 
 Handler = Callable[[Event], None]

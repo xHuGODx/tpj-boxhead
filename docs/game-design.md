@@ -143,8 +143,8 @@ Os itens marcados como não continuam por implementar.
 - Os ícones explícitos e os casos de reutilização estão em `icon-map.md`.
 
 - Disparo: `Player.try_fire()` verifica vida, cooldown e reserva em `Arsenal`, consumindo
-  uma munição apenas por disparo aceite. O mundo cria os
-  projéteis apenas quando aceita o comando; a animação usa esse resultado. Cada arma
+  uma munição por disparo aceite. `Match.fire_held` cria os projéteis e indica
+  à animação se ocorreu pelo menos um disparo. Cada arma
   conserva o seu cooldown. Input e simulação usam passos variáveis, e o disparo
   contínuo calcula os tiros devidos dentro de cada frame pelo tempo decorrido.
 - Nove cinzentos, três por arma: pistola (dano, cadência, alcance), shotgun (pellets,
