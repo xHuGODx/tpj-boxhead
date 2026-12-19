@@ -19,12 +19,14 @@ class PlayingState(State):
         viewport: tuple[int, int] = (1100, 700),
         on_augment_choice: Callable[[State], None] | None = None,
         match_view: MatchView | None = None,
+        controls: dict | None = None,
     ) -> None:
         self._on_pause = on_pause
         self._on_game_over = on_game_over
         self._on_augment_choice = on_augment_choice or (lambda state: None)
 
         self._world = world
+        self._controls = controls
         self.match_view = match_view if match_view is not None else MatchView(self._world, viewport)
         self._pressed: set[int] = set()
 
@@ -36,7 +38,7 @@ class PlayingState(State):
         self.match_view.prepare()
         self._world.start_listening()
         held = pygame.key.get_pressed()
-        self._pressed = {key for key in CONTROL_KEYS if held[key] and key != pygame.K_SPACE}
+        self._pressed = {key for key in (*CONTROL_KEYS, *(self._controls or {}).values()) if held[key]}
 
     def exit(self) -> None:
         self._pressed.clear()
@@ -55,7 +57,7 @@ class PlayingState(State):
             self._pressed.clear()
 
     def update(self, dt: float) -> None:
-        animations = self._world.step(dt, (read_controls(self._pressed),))
+        animations = self._world.step(dt, (read_controls(self._pressed, self._controls),))
         self.match_view.update(dt, animations)
         if not self._world.live_players:
             self._on_game_over(self._world)

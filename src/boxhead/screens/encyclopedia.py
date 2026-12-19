@@ -119,8 +119,7 @@ class EncyclopediaState(State):
         else:
             v.text('No matching entries',(414,256),34)
             v.wrapped('Try a different category or clear the search with Backspace.',pygame.Rect(414,312,580,100))
-        v.text('A/D categories   /   W/S browse   /   F search   /   BACKSPACE clear   /   ESC menu',
-               (32,648),22,MUTED)
+        # Navigation hints removed for a cleaner layout.
         scale=min(surface.get_width()/1100,surface.get_height()/700)
         image=pygame.transform.smoothscale(c,(round(1100*scale),round(700*scale)))
         surface.fill((10,15,25));surface.blit(image,image.get_rect(center=surface.get_rect().center))

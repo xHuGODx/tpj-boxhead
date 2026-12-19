@@ -9,7 +9,7 @@ import pygame
 from boxhead.core.state import State
 from boxhead.game.result import RunResult
 
-HINT = "WASD select · SPACE confirm · R retry · M/ESC menu"
+
 
 
 class GameOverState(State):
@@ -80,5 +80,3 @@ class GameOverState(State):
             color = (255, 220, 120) if line.startswith("> ") else (225, 230, 237)
             text = self._body.render(line, True, color)
             surface.blit(text, text.get_rect(center=(w // 2, h // 2 - 30 + i * 38)))
-        hint = self._small.render(HINT, True, (153, 163, 176))
-        surface.blit(hint, hint.get_rect(midbottom=(w // 2, h - 16)))

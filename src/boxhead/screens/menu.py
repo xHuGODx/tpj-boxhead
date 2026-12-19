@@ -6,8 +6,6 @@ import pygame
 
 from boxhead.core.state import State
 
-HINT = "WASD / arrows navigate · SPACE / ENTER select · F11 fullscreen · ESC quit"
-
 
 class MenuState(State):
     def __init__(
@@ -17,30 +15,32 @@ class MenuState(State):
         on_shop: Callable[[], None] | None = None,
         balance: int | None = None,
         notice: str | None = None,
-        on_fullscreen: Callable[[], None] | None = None,
-        fullscreen: Callable[[], bool] | None = None,
+        on_options: Callable[[], None] | None = None,
         on_encyclopedia: Callable[[], None] | None = None,
         on_dev_arena: Callable[[], None] | None = None,
         on_host: Callable[[], None] | None = None,
         on_join: Callable[[], None] | None = None,
+        on_coop: Callable[[], None] | None = None,
     ) -> None:
         self._on_quit = on_quit
         self._balance = balance
         self._notice = notice
         self._items: list[tuple[str | Callable[[], str], Callable[[], None]]] = [("Play", on_start)]
-        if on_host is not None:
-            self._items.append(("Host Co-op", on_host))
-        if on_join is not None:
-            self._items.append(("Join Co-op", on_join))
+        if on_coop is not None:
+            self._items.append(("Co-op", on_coop))
+        else:
+            if on_host is not None:
+                self._items.append(("Co-op", on_host))
+            elif on_join is not None:
+                self._items.append(("Co-op", on_join))
         if on_shop is not None:
             self._items.append(("Shop", on_shop))
         if on_encyclopedia is not None:
             self._items.append(("Encyclopedia", on_encyclopedia))
         if on_dev_arena is not None:
             self._items.append(("Dev Arena", on_dev_arena))
-        if on_fullscreen is not None:
-            is_fullscreen = fullscreen or (lambda: False)
-            self._items.append((lambda: "Fullscreen: " + ("On" if is_fullscreen() else "Off"), on_fullscreen))
+        if on_options is not None:
+            self._items.append(("Options", on_options))
         self._items.append(("Quit", on_quit))
         self._cursor = 0
 
@@ -73,23 +73,45 @@ class MenuState(State):
         pass
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill((19, 23, 29))
+        surface.fill((16, 20, 27))
         width, height = surface.get_size()
         center_x = width // 2
-        subtitle = self._small.render("GAME PROGRAMMING TOPICS", True, (153, 163, 176))
-        surface.blit(subtitle, subtitle.get_rect(center=(center_x, height // 2 - 160)))
+
+        # Subtle background panels keep the menu readable without competing with it.
+        glow = pygame.Surface((width, height), pygame.SRCALPHA)
+        pygame.draw.circle(glow, (38, 48, 62, 42), (center_x, height // 2), min(width, height) // 2)
+        surface.blit(glow, (0, 0))
+
+        subtitle = self._small.render("GAME PROGRAMMING TOPICS", True, (142, 153, 169))
+        surface.blit(subtitle, subtitle.get_rect(center=(center_x, max(42, height * .105))))
         title = self._title.render("BOXHEAD", True, (235, 77, 76))
-        surface.blit(title, title.get_rect(center=(center_x, height // 2 - 80)))
+        surface.blit(title, title.get_rect(center=(center_x, height * .205)))
+
+        row_gap = min(54, max(39, int((height * .59) / max(1, len(self._items)))))
+        button_h = min(46, row_gap - 5)
+        panel_w = min(520, int(width * .78))
+        panel_h = len(self._items) * row_gap + 28
+        panel_top = int(height * .30)
+        panel = pygame.Rect(0, 0, panel_w, panel_h)
+        panel.centerx = center_x
+        panel.top = min(panel_top, max(12, height - panel_h - 24))
+        pygame.draw.rect(surface, (27, 34, 45), panel, border_radius=18)
+        pygame.draw.rect(surface, (55, 66, 82), panel, 1, border_radius=18)
+
         for index, label in enumerate(self.labels):
             selected = index == self._cursor
-            color = (255, 220, 120) if selected else (225, 230, 237)
-            text = self._body.render(f"> {label}" if selected else label, True, color)
-            surface.blit(text, text.get_rect(center=(center_x, height // 2 - 12 + index * 37)))
-        hint = self._small.render(HINT, True, (153, 163, 176))
-        surface.blit(hint, hint.get_rect(center=(center_x, height - 40)))
+            y = panel.y + 14 + index * row_gap
+            rect = pygame.Rect(panel.x + 14, y, panel.width - 28, button_h)
+            if selected:
+                pygame.draw.rect(surface, (54, 65, 80), rect, border_radius=10)
+                pygame.draw.rect(surface, (255, 207, 100), rect, 2, border_radius=10)
+            color = (255, 220, 130) if selected else (220, 226, 235)
+            text = self._body.render(label, True, color)
+            surface.blit(text, text.get_rect(center=rect.center))
+
         if self._balance is not None:
-            coins = self._body.render(f"Coins: {self._balance}", True, (255, 220, 120))
-            surface.blit(coins, coins.get_rect(topright=(width - 24, 20)))
+            coins = self._body.render(f"COINS  {self._balance}", True, (255, 220, 120))
+            surface.blit(coins, coins.get_rect(topright=(width - 30, 24)))
         if self._notice:
             warning = self._small.render(self._notice, True, (240, 150, 100))
-            surface.blit(warning, warning.get_rect(center=(center_x, height - 80)))
+            surface.blit(warning, warning.get_rect(center=(center_x, height - 24)))

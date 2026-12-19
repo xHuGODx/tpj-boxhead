@@ -16,12 +16,15 @@ from boxhead.screens.controls import read_controls
 
 
 class NetworkCoopState(State):
-    def __init__(self, profile, on_back, on_result, viewport, *, host, seed=None):
+    def __init__(self, profile, on_back, on_result, viewport, *, host, seed=None, controls=None):
         self.on_back = on_back
         self.viewport = viewport
         self.view = None
         self.keys: set[int] = set()
+        self.controls = controls
         self.cursor = self.build_cursor = 0
+        self.lobby_cursor = 0
+        self.lobbies = []
         self.offer_opened = 0.0
         self.waiting_for_choice_ack = False
         self.session = CoopSession(profile, on_result, viewport, host=host, seed=seed,
@@ -57,7 +60,11 @@ class NetworkCoopState(State):
 
     def update(self, dt):
         session = self.session
-        session.update(dt, read_controls(self.keys))
+        session.update(dt, read_controls(self.keys, self.controls))
+        if session.phase == "setup" and not session.host:
+            self.lobbies = session.discover_lobbies()[:4]
+            if self.lobbies:
+                self.lobby_cursor = min(self.lobby_cursor, len(self.lobbies) - 1)
         if session.phase == "match":
             view_dt = 0 if session.offer or session.paused else dt
             self.view.update(view_dt, session.take_animations())
@@ -81,7 +88,9 @@ class NetworkCoopState(State):
 
     def _handle(self, event):
         if self.session.phase == "setup" and event.type == pygame.TEXTINPUT:
-            self.session.endpoint = (self.session.endpoint + "".join(c for c in event.text if c in "0123456789.:"))[:21]
+            if self.session.host:
+                allowed = "".join(c for c in event.text if c.isprintable())
+                self.session.lobby_name = (self.session.lobby_name + allowed)[:32]
             return
         if event.type == pygame.KEYUP:
             self.keys.discard(event.key)
@@ -105,12 +114,24 @@ class NetworkCoopState(State):
         if key == pygame.K_ESCAPE and self.session.phase != "match":
             self._leave()
         elif self.session.phase == "setup":
-            if key == pygame.K_BACKSPACE:
-                self.session.endpoint = self.session.endpoint[:-1]
-            elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                self.session.connect()
-                if self.session.phase != "setup":
-                    pygame.key.stop_text_input()
+            if self.session.host:
+                if key == pygame.K_BACKSPACE:
+                    self.session.lobby_name = self.session.lobby_name[:-1]
+                elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                    self.session.connect()
+                    if self.session.phase != "setup":
+                        pygame.key.stop_text_input()
+            else:
+                if key in (pygame.K_UP, pygame.K_w) and self.lobbies:
+                    self.lobby_cursor = (self.lobby_cursor - 1) % len(self.lobbies)
+                elif key in (pygame.K_DOWN, pygame.K_s) and self.lobbies:
+                    self.lobby_cursor = (self.lobby_cursor + 1) % len(self.lobbies)
+                elif key in (pygame.K_RETURN, pygame.K_KP_ENTER) and self.lobbies:
+                    lobby = self.lobbies[self.lobby_cursor]
+                    self.session.endpoint = f"{lobby['address']}:{lobby['port']}"
+                    self.session.connect()
+                    if self.session.phase != "setup":
+                        pygame.key.stop_text_input()
         elif self.session.phase == "lobby":
             self._lobby_key(key)
         elif self.session.phase == "match":
@@ -162,16 +183,43 @@ class NetworkCoopState(State):
         surface.fill((19, 23, 29))
         self._text(surface, "HOST CO-OP" if self.session.host else "JOIN CO-OP", 120, font=self.title)
         if self.session.phase == "setup":
-            self._text(surface, "Listen port" if self.session.host else "Host IPv4 address or IPv4:port", 250)
-            rect = pygame.Rect(0, 0, 420, 58)
-            rect.center = (surface.get_width()//2, 320)
-            pygame.draw.rect(surface, (38, 48, 62), rect, border_radius=8)
-            self._text(surface, self.session.endpoint + "|", 320)
-            self._text(surface, "Enter confirm · Esc back", 410, font=self.small)
+            if self.session.host:
+                self._text(surface, "CREATE LOBBY", 235, font=self.font)
+                rect = pygame.Rect(0, 0, min(520, surface.get_width() - 80), 62)
+                rect.center = (surface.get_width() // 2, 325)
+                pygame.draw.rect(surface, (38, 48, 62), rect, border_radius=10)
+                pygame.draw.rect(surface, (75, 91, 110), rect, 1, border_radius=10)
+                self._text(surface, self.session.lobby_name + "|", 325)
+                self._text(surface, "Lobby name", 278, font=self.small, color=(153, 163, 176))
+                self._text(surface, "Enter  Create lobby     Esc  Back", 420, font=self.small)
+                self._text(surface, "Visible to players on your local network", 470,
+                           font=self.small, color=(153, 163, 176))
+            else:
+                self._text(surface, "AVAILABLE LOBBIES", 205, font=self.font)
+                if not self.lobbies:
+                    self._text(surface, "Searching for games…", 320, font=self.font)
+                    self._text(surface, "Make sure both players are on the same network", 385,
+                               font=self.small, color=(153, 163, 176))
+                else:
+                    panel = pygame.Rect(0, 0, min(650, surface.get_width() - 80),
+                                        min(390, 82 * len(self.lobbies) + 24))
+                    panel.center = (surface.get_width() // 2, 365)
+                    pygame.draw.rect(surface, (27, 34, 45), panel, border_radius=16)
+                    for i, lobby in enumerate(self.lobbies[:4]):
+                        rect = pygame.Rect(panel.x + 12, panel.y + 12 + i * 82, panel.width - 24, 70)
+                        selected = i == self.lobby_cursor
+                        if selected:
+                            pygame.draw.rect(surface, (54, 65, 80), rect, border_radius=9)
+                            pygame.draw.rect(surface, (255, 207, 100), rect, 2, border_radius=9)
+                        self._text(surface, lobby["name"], rect.centery - 9, font=self.font,
+                                   color=(255, 220, 130) if selected else (225, 233, 241))
+                        self._text(surface, "1 / 2 players", rect.centery + 17, font=self.small,
+                                   color=(153, 163, 176))
+                self._text(surface, "Up / Down  Select     Enter  Join     Esc  Back",
+                           surface.get_height() - 48, font=self.small)
         elif self.session.phase == "lobby":
             indicator = "Ready" if self.session.ready else "Not ready"
-            address = self.session.endpoint if self.session.host else f"Connected to {self.session.endpoint}"
-            self._text(surface, address, 205, color=(255, 220, 120))
+            self._text(surface, "LOBBY", 205, color=(255, 220, 120))
             self._text(surface, f"Map   < {MAPS[self.session.map_id].name} >", 275)
             host_weapon = self.session.weapon if self.session.host else self.session.peer_weapon
             guest_weapon = self.session.peer_weapon if self.session.host else self.session.weapon
@@ -181,8 +229,8 @@ class NetworkCoopState(State):
                     else "W/S weapon · Enter ready · Esc leave")
             self._text(surface, hint, 465, font=self.small)
         elif self.session.phase == "connecting":
-            self._text(surface, f"Connecting to {self.session.endpoint}…", 320)
-            self._text(surface, "Esc cancel", 415, font=self.small)
+            self._text(surface, "Joining lobby…", 320)
+            self._text(surface, "Connecting to host", 415, font=self.small)
         elif self.session.phase == "result":
             self._text(surface, "TEAM ELIMINATED", 245)
             self._draw_result(surface)

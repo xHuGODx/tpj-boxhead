@@ -9,7 +9,7 @@ import pygame
 from boxhead.core.state import State
 from boxhead.rendering.build_panel import BuildPanel
 
-HINT = "WASD select · SPACE / ENTER confirm · ESC resume · M menu"
+
 
 
 class PausedState(State):
@@ -92,5 +92,3 @@ class PausedState(State):
             text = self._body.render(("> " if selected else "") + label, True,
                                      (255, 220, 120) if selected else (225, 230, 237))
             surface.blit(text, text.get_rect(center=(center[0], center[1] + index * 42)))
-        hint = self._small.render(HINT, True, (225, 230, 237))
-        surface.blit(hint, hint.get_rect(center=(center[0], center[1] + 106)))

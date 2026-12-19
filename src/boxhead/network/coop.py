@@ -9,7 +9,7 @@ from boxhead.network.session import (
     HostMatch, NEUTRAL, checked_loadout, content_signature, make_world, upgrade_levels,
 )
 from boxhead.network.transport import (
-    COMMAND_LIMIT, PORT, ConnectionLost, Peer, listen, local_address, parse_address,
+    COMMAND_LIMIT, PORT, ConnectionLost, LanDiscovery, Peer, listen, local_address, parse_address,
 )
 from boxhead.shop import owned_weapons
 
@@ -25,8 +25,14 @@ class CoopSession:
         self.index = 0 if host else 1
         self.phase = "setup"
         self.endpoint = str(PORT) if host else ""
+        self.lobby_name = "Player's Lobby"
         self.status = ""
         self.peer = self.listener = None
+        try:
+            self.discovery = LanDiscovery()
+        except OSError:
+            self.discovery = None
+            self.status = "LAN discovery unavailable; check local network permissions"
         self.weapons = owned_weapons(profile)
         self.weapon = self.weapons[0]
         self.map_id = next(iter(MAPS))
@@ -50,6 +56,9 @@ class CoopSession:
         if self.world is not None and self.host:
             self.world.stop_listening()
         self._close_connection()
+        if self.discovery is not None:
+            self.discovery.close()
+            self.discovery = None
 
     def _close_connection(self):
         for connection in (self.peer, self.listener):
@@ -67,14 +76,15 @@ class CoopSession:
         if self.phase != "result":
             self.phase = "error"
 
+    def discover_lobbies(self):
+        if self.discovery is None:
+            return []
+        return self.discovery.poll()
+
     def connect(self):
         try:
             if self.host:
-                port = int(self.endpoint)
-                if not 1 <= port <= 65535:
-                    raise ValueError("Port must be between 1 and 65535")
-                self.listener = listen(port)
-                self.endpoint = f"{local_address()}:{port}"
+                self.listener = listen(PORT)
                 self.phase = "lobby"
             else:
                 self.peer = Peer.connect(parse_address(self.endpoint))
@@ -284,6 +294,11 @@ class CoopSession:
         return animations
 
     def _network_update(self):
+        if self.discovery is not None:
+            if self.host and self.phase == "lobby" and self.listener is not None:
+                self.discovery.announce(self.lobby_name, PORT)
+            elif not self.host and self.phase == "setup":
+                self.discovery.poll()
         if self.host and self.phase == "lobby":
             self._accept()
         if self.peer is None:

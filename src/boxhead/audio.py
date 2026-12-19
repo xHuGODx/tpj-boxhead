@@ -8,6 +8,15 @@ from boxhead.config import ASSETS_ROOT
 from boxhead.game.sound import CUE_LIFETIME
 
 logger = logging.getLogger(__name__)
+MUSIC_VOLUME = .18
+SFX_VOLUME = 1.0
+
+def set_audio_volumes(music: float, sfx: float) -> None:
+    global MUSIC_VOLUME, SFX_VOLUME
+    MUSIC_VOLUME = max(0.0, min(1.0, float(music)))
+    SFX_VOLUME = max(0.0, min(1.0, float(sfx)))
+    if pygame.mixer.get_init() is not None:
+        pygame.mixer.music.set_volume(MUSIC_VOLUME)
 
 # Base gain, audible range and minimum spacing between sounds of the same kind.
 COMBAT_SOUNDS = {
@@ -26,7 +35,7 @@ def start_background_music() -> None:
         return
     try:
         pygame.mixer.music.load(ASSETS_ROOT / "audio" / "zombie-main-music.ogg")
-        pygame.mixer.music.set_volume(.18)
+        pygame.mixer.music.set_volume(MUSIC_VOLUME)
         pygame.mixer.music.play(loops=-1)
     except (OSError, pygame.error) as error:
         logger.warning("Could not start background music: %s", error)
@@ -72,6 +81,6 @@ class MatchAudio:
             return False
         pan = max(-1.0, min(1.0, pan))
         channel.play(sound)
-        channel.set_volume(gain * (1 - .7 * max(0.0, pan)),
-                           gain * (1 - .7 * max(0.0, -pan)))
+        channel.set_volume(gain * SFX_VOLUME * (1 - .7 * max(0.0, pan)),
+                           gain * SFX_VOLUME * (1 - .7 * max(0.0, -pan)))
         return True

@@ -137,7 +137,6 @@ class BuildPanel:
                 pygame.draw.rect(self.canvas,GOLD if action==i else (29,39,55),rect,border_radius=7)
                 image=self.fonts[24].render(label,True,(16,22,34) if action==i else MUTED)
                 self.canvas.blit(image,image.get_rect(center=rect.center))
-            self.text('W/S archive  /  A/D action  /  SPACE confirm  /  ESC resume', (1068,640),20,MUTED,True)
         scale=min(surface.get_width()/1100,surface.get_height()/700)
         size=(round(1100*scale),round(700*scale))
         image=pygame.transform.smoothscale(self.canvas,size)

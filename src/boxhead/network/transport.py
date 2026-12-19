@@ -56,6 +56,72 @@ def listen(port: int) -> socket.socket:
     return listener
 
 
+DISCOVERY_PORT = 47633
+DISCOVERY_INTERVAL = 1.0
+
+
+class LanDiscovery:
+    """Small UDP broadcast service used only to discover Boxhead LAN lobbies."""
+
+    def __init__(self):
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        self.socket.setblocking(False)
+        try:
+            self.socket.bind(("", DISCOVERY_PORT))
+        except OSError:
+            self.socket.close()
+            raise
+        self.last_announce = 0.0
+        self.lobbies = {}
+
+    def announce(self, name: str, port: int = PORT):
+        now = monotonic()
+        if now - self.last_announce < DISCOVERY_INTERVAL:
+            return
+        payload = json.dumps({
+            "game": "BOXHEAD", "version": PROTOCOL, "name": name[:32],
+            "port": port, "players": 1,
+        }).encode("utf-8")
+        try:
+            self.socket.sendto(payload, ("255.255.255.255", DISCOVERY_PORT))
+            self.last_announce = now
+        except OSError:
+            # Discovery is best-effort; direct LAN play remains available.
+            pass
+
+    def poll(self):
+        now = monotonic()
+        for _ in range(32):
+            try:
+                payload, address = self.socket.recvfrom(2048)
+            except BlockingIOError:
+                break
+            except OSError:
+                break
+            try:
+                data = json.loads(payload.decode("utf-8"))
+                if (data.get("game") != "BOXHEAD" or data.get("version") != PROTOCOL
+                        or not isinstance(data.get("name"), str)
+                        or type(data.get("port")) is not int
+                        or not 1 <= data["port"] <= 65535):
+                    continue
+                lobby_id = (address[0], data["port"])
+                self.lobbies[lobby_id] = {
+                    "id": lobby_id, "address": address[0], "port": data["port"],
+                    "name": data["name"][:32], "players": 1, "seen": now,
+                }
+            except (ValueError, UnicodeDecodeError, AttributeError):
+                continue
+        self.lobbies = {key: value for key, value in self.lobbies.items()
+                        if now - value["seen"] <= 4.0}
+        return sorted(self.lobbies.values(), key=lambda item: item["name"].casefold())
+
+    def close(self):
+        self.socket.close()
+
+
 class Peer:
     def __init__(self, sock: socket.socket, incoming_limit: int, connecting: bool = False):
         self.socket = sock

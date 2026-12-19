@@ -10,14 +10,16 @@ from boxhead.config import AppConfig
 from boxhead.rendering.catalog import catalog
 from boxhead.core.events import EventQueue
 from boxhead.core.state import State, StateMachine
-from boxhead.audio import start_background_music
+from boxhead.audio import start_background_music, set_audio_volumes
 from boxhead.rendering.display import Display
 from boxhead.profile import LoadStatus, Profile, ProfileStore, default_profile_path
 from boxhead.shop import profile_modifiers, purchase, owned_weapons, refund_legacy_weapon_upgrades
 from boxhead.screens.augment_select import AugmentSelectState
 from boxhead.screens.game_over import GameOverState
 from boxhead.screens.menu import MenuState
+from boxhead.screens.settings import SettingsState
 from boxhead.screens.network_coop import NetworkCoopState
+from boxhead.screens.coop_menu import CoopMenuState
 from boxhead.screens.map_select import MapSelectState
 from boxhead.game.maps.definitions import MAPS
 from boxhead.screens.paused import PausedState
@@ -55,6 +57,8 @@ class App:
         fullscreen = (self.config.fullscreen if self.config.fullscreen is not None
                       else self.profile.preferences.get("fullscreen") is True)
         self._display = Display(self.config.window_size, fullscreen)
+        set_audio_volumes(self.profile.preferences.get("music_volume", .18),
+                          self.profile.preferences.get("sfx_volume", 1.0))
         self._profile_notice = loaded.detail if loaded.status in _WARN_STATUSES else None
         self._selected_map = "arena"
         self._selected_weapon = "Pistol"
@@ -117,15 +121,30 @@ class App:
             self._to_map_select,
             self.stop,
             on_shop=self._to_shop,
-            on_host=lambda: self._to_network_coop(host=True),
-            on_join=lambda: self._to_network_coop(host=False),
+            on_coop=self._to_coop_menu,
             on_encyclopedia=self._to_encyclopedia,
             on_dev_arena=self._to_dev_arena,
             balance=self.profile.balance,
             notice=self._profile_notice,
-            on_fullscreen=self._toggle_fullscreen,
-            fullscreen=lambda: self._display.fullscreen,
+            on_options=self._to_settings,
         )
+
+    def _save_preferences(self, preferences: dict) -> None:
+        candidate = deepcopy(self.profile)
+        candidate.preferences.update(preferences)
+        try:
+            self.profile_store.commit(self.profile, candidate)
+        except OSError as error:
+            logger.warning("Could not save options: %s", error)
+        set_audio_volumes(self.profile.preferences.get("music_volume", .18),
+                          self.profile.preferences.get("sfx_volume", 1.0))
+
+    def _to_settings(self) -> None:
+        assert self._machine is not None
+        self._machine.change(SettingsState(
+            self.profile.preferences, self._save_preferences, self._to_menu,
+            self._toggle_fullscreen, lambda: self._display.fullscreen,
+        ))
 
     def _to_menu(self) -> None:
         self._retry_rewards()
@@ -141,6 +160,7 @@ class App:
         # Training owns a separate event queue and is never an active credited run.
         self._machine.change(DevArenaState(
             self._pause_training, self._to_menu, self.config.window_size,
+            controls=self.profile.preferences.get("controls"),
         ))
 
     def _pause_training(self, state: State) -> None:
@@ -157,11 +177,20 @@ class App:
             )
         )
 
+    def _to_coop_menu(self) -> None:
+        assert self._machine is not None
+        self._machine.change(CoopMenuState(
+            lambda: self._to_network_coop(host=True),
+            lambda: self._to_network_coop(host=False),
+            self._to_menu,
+        ))
+
     def _to_network_coop(self, *, host: bool) -> None:
         assert self._machine is not None
         self._machine.change(NetworkCoopState(
             self.profile, self._to_menu, self._save_network_result,
             self.config.window_size, host=host, seed=self.config.seed,
+            controls=self.profile.preferences.get("controls"),
         ))
 
     def _save_network_result(self, result: RunResult) -> None:
@@ -214,6 +243,7 @@ class App:
             on_game_over=self._game_over,
             viewport=self.config.window_size,
             on_augment_choice=self._open_augment_choices,
+            controls=self.profile.preferences.get("controls"),
         )
         self._machine.change(playing)
 
@@ -302,13 +332,7 @@ class App:
                     event = self._display.map_event(event)
                     if event is None:
                         continue
-                    toggle_key = (event.type == pygame.KEYDOWN and
-                                  (event.key == pygame.K_F11 or
-                                   (event.key == pygame.K_RETURN and getattr(event, "mod", 0) & pygame.KMOD_ALT)))
-                    if toggle_key:
-                        if not getattr(event, "repeat", False):
-                            self._toggle_fullscreen()
-                    elif event.type == pygame.QUIT:
+                    if event.type == pygame.QUIT:
                         self.stop()
                     else:
                         machine.handle_event(event)

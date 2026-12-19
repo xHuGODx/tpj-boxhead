@@ -13,7 +13,7 @@ from boxhead.rendering.sprites import SpritePainter
 from boxhead.rendering.icons import shop_icon
 from boxhead.shop import UPGRADES, PurchaseResult, UpgradeDef
 
-HINT = "WASD / arrows select · SPACE / ENTER buy · ESC back"
+
 MESSAGES = {
     PurchaseResult.BOUGHT: "Purchased!",
     PurchaseResult.INSUFFICIENT_FUNDS: "Not enough coins.",
@@ -88,47 +88,72 @@ class ShopState(State):
         pass
 
     def draw(self, surface: pygame.Surface) -> None:
-        surface.fill((19, 23, 29))
+        surface.fill((16, 20, 27))
         width, height = surface.get_size()
-        title = self._title.render("SHOP", True, (235, 77, 76))
-        surface.blit(title, title.get_rect(midtop=(width // 2, 40)))
-        coins = self._body.render(f"Coins: {self._profile.balance}", True, (255, 220, 120))
-        surface.blit(coins, coins.get_rect(midtop=(width // 2, 120)))
+        title = self._title.render("UPGRADE SHOP", True, (235, 77, 76))
+        surface.blit(title, title.get_rect(midtop=(width // 2, 28)))
 
-        row_width, row_height = 640, 86
-        left = (width - row_width) // 2
-        visible_count = max(1, (height - 310) // (row_height + 14))
-        first = min(max(0, self._cursor - visible_count + 1),
+        balance_rect = pygame.Rect(0, 0, 190, 44)
+        balance_rect.topright = (width - 28, 34)
+        pygame.draw.rect(surface, (39, 46, 58), balance_rect, border_radius=12)
+        coins = self._body.render(f"{self._profile.balance} COINS", True, (255, 220, 120))
+        surface.blit(coins, coins.get_rect(center=balance_rect.center))
+
+        columns = 2 if width >= 1050 else 1
+        gap = 16
+        margin_x = 42
+        available_w = width - margin_x * 2
+        card_w = (available_w - gap * (columns - 1)) // columns
+        card_h = 112 if columns == 2 else 104
+        top = 118
+        rows_visible = max(1, (height - top - 92) // (card_h + gap))
+        visible_count = rows_visible * columns
+        first = min(max(0, (self._cursor // columns - rows_visible + 1) * columns),
                     max(0, len(self._upgrades) - visible_count))
-        for index in range(first, min(len(self._upgrades), first + visible_count)):
+        end = min(len(self._upgrades), first + visible_count)
+
+        for index in range(first, end):
             upgrade = self._upgrades[index]
             level = self._profile.level(upgrade.id)
-            rect = pygame.Rect(left, 190 + (index - first) * (row_height + 14), row_width, row_height)
+            col = (index - first) % columns
+            row = (index - first) // columns
+            rect = pygame.Rect(margin_x + col * (card_w + gap),
+                               top + row * (card_h + gap), card_w, card_h)
             selected = index == self._cursor
             maxed = level >= upgrade.max_level
-            pygame.draw.rect(surface, (28, 32, 42), rect, border_radius=10)
-            border = (255, 220, 120) if selected else (70, 78, 92)
-            pygame.draw.rect(surface, border, rect, 3 if selected else 1, border_radius=10)
-            icon_key, icon = shop_icon(upgrade.id)
-            self._painter.blit(surface, icon_key, (rect.x-32, rect.centery), (48,48), icon)
-            name = self._body.render(upgrade.name, True, (255, 255, 255))
-            surface.blit(name, (rect.x + 18, rect.y + 12))
-            desc = self._small.render(upgrade.description, True, (180, 188, 200))
-            surface.blit(desc, (rect.x + 18, rect.y + 50))
-            lvl = self._small.render(level_label(upgrade, level), True, (153, 163, 176))
-            surface.blit(lvl, lvl.get_rect(topright=(rect.right - 18, rect.y + 14)))
-            price_color = (120, 200, 140) if maxed else (255, 220, 120)
             affordable = maxed or self._profile.balance >= upgrade.cost(level)
-            if not affordable:
-                price_color = (200, 110, 100)
+
+            pygame.draw.rect(surface, (28, 36, 48), rect, border_radius=14)
+            border = (255, 207, 100) if selected else (57, 69, 85)
+            pygame.draw.rect(surface, border, rect, 2 if selected else 1, border_radius=14)
+
+            icon_key, icon = shop_icon(upgrade.id)
+            self._painter.blit(surface, icon_key, (rect.x + 38, rect.y + 38), (48, 48), icon)
+
+            name = self._body.render(upgrade.name, True, (239, 242, 247))
+            surface.blit(name, (rect.x + 76, rect.y + 13))
+            desc_text = upgrade.description
+            max_desc_width = max(100, card_w - 100)
+            desc = self._small.render(desc_text, True, (158, 170, 186))
+            if desc.get_width() > max_desc_width:
+                while desc_text and self._small.size(desc_text + "…")[0] > max_desc_width:
+                    desc_text = desc_text[:-1]
+                desc = self._small.render(desc_text.rstrip() + "…", True, (158, 170, 186))
+            surface.blit(desc, (rect.x + 76, rect.y + 46))
+
+            status = self._small.render(level_label(upgrade, level), True, (146, 160, 178))
+            surface.blit(status, (rect.x + 76, rect.y + 75))
+
+            price_color = ((120, 200, 140) if maxed else
+                           (255, 220, 120) if affordable else (220, 118, 112))
             price = self._body.render(cost_label(upgrade, level), True, price_color)
-            surface.blit(price, price.get_rect(bottomright=(rect.right - 18, rect.bottom - 10)))
+            surface.blit(price, price.get_rect(bottomright=(rect.right - 16, rect.bottom - 12)))
 
         if self._message:
             color = (120, 200, 140) if self._message_ok else (240, 150, 100)
-            text = self._body.render(self._message, True, color)
-            surface.blit(text, text.get_rect(center=(width // 2, height - 90)))
-        hint = self._small.render(HINT, True, (153, 163, 176))
-        surface.blit(hint, hint.get_rect(center=(width // 2, height - 40)))
-        position = self._small.render(f"{self._cursor + 1} / {len(self._upgrades)}", True, (153, 163, 176))
-        surface.blit(position, position.get_rect(topright=(left + row_width, 160)))
+            message = self._body.render(self._message, True, color)
+            surface.blit(message, message.get_rect(center=(width // 2, height - 58)))
+
+        count = self._small.render(f"{self._cursor + 1} / {len(self._upgrades)}", True,
+                                   (145, 158, 176))
+        surface.blit(count, count.get_rect(midbottom=(width // 2, height - 18)))

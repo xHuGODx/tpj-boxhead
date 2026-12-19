@@ -179,8 +179,5 @@ class AugmentCards:
         self._header(world, compact, player_index)
         for index,(augment,rect) in enumerate(zip(offer.choices,self._logical_rects(len(offer.choices),compact),strict=True)):
             self._card(world.runners[player_index].inventory,augment,rect,index,index==cursor)
-        self._text("WASD navigate · SPACE choose · 1/2/3 or click · ESC pause",
-                   (SIZE[0]//2,785 if compact else 900),32,
-                   (155,150,160) if locked else (207,196,190))
         scaled=pygame.transform.smoothscale(self._canvas,(round(SIZE[0]*scale),round(height*scale)))
         surface.blit(scaled,(round(x),round(y)))
